@@ -1,0 +1,1884 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>THE WEB3 GRAVEYARD</title>
+<style>
+  html,body{margin:0;padding:0;overflow:hidden;background:#06080f;height:100%;
+    font-family:Georgia,'Times New Roman',serif;-webkit-user-select:none;user-select:none;cursor:default}
+  canvas{display:block}
+
+  /* ---- vignette + grade ---- */
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:5;
+    background:radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 42%, rgba(3,5,11,.38) 78%, rgba(2,4,9,.72) 100%);}
+  #grade{position:fixed;inset:0;pointer-events:none;z-index:4;mix-blend-mode:multiply;
+    background:linear-gradient(180deg, rgba(122,146,205,.10) 0%, rgba(20,28,52,.05) 45%, rgba(6,10,22,.16) 100%);}
+
+  /* ---- title card ---- */
+  #title{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 50% 38%, #0c1120 0%, #070a13 55%, #04060c 100%);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+    transition:opacity 1.4s ease;cursor:pointer}
+  #title.hide{opacity:0;pointer-events:none}
+  #title h1{font-family:'Luminari','Herculanum','Old English Text MT','Apple Chancery',Georgia,serif;
+    font-weight:400;font-size:clamp(38px,7.4vw,92px);letter-spacing:.06em;margin:0 24px;
+    color:#dde4f4;text-shadow:0 0 46px rgba(120,150,255,.28),0 0 6px rgba(160,180,240,.25)}
+  #title .rule{width:150px;height:1px;background:linear-gradient(90deg,transparent,#ff6b1a,transparent);
+    margin:26px 0 20px;opacity:.85}
+  #title .sub{font-style:italic;font-size:clamp(14px,1.8vw,20px);color:#8590ac;letter-spacing:.22em;margin:0}
+  #title .enter{margin-top:56px;font-family:ui-sans-serif,system-ui,sans-serif;font-size:12px;letter-spacing:.42em;
+    text-transform:uppercase;color:#9aa6c4;animation:pulse 2.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.35}50%{opacity:.95}}
+
+  /* ---- info card: plain game panel ---- */
+  #card{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);z-index:6;
+    min-width:300px;max-width:540px;box-sizing:border-box;text-align:center;
+    font-family:Georgia,'Times New Roman',serif;
+    background:rgba(5,7,12,.78);border:1px solid #2a3040;
+    padding:12px 26px 11px;opacity:0;transition:opacity .2s ease;pointer-events:none}
+  #card.show{opacity:1}
+  #cardName{font-size:18px;font-weight:700;color:#dfe5f0;letter-spacing:.08em}
+  #cardYears{font-size:12px;font-style:italic;color:#7d87a0;margin-top:2px}
+  #cardLine{font-size:13px;color:#939db4;margin-top:8px;line-height:1.45;white-space:pre-line}
+  #cardEpitaph{font-size:14px;font-style:italic;color:#c5cddd;margin-top:6px}
+  #cardStatus{font-size:11px;color:#e8874a;margin-top:8px;letter-spacing:.08em}
+  .cardHidden{display:none}
+
+  /* ---- hints ---- */
+  #hint{position:fixed;top:9%;left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;
+    font:italic 400 14px Georgia,serif;letter-spacing:.3em;text-transform:uppercase;
+    color:#aab4cf;text-shadow:0 1px 8px rgba(0,0,0,.8);opacity:0;transition:opacity 1.2s ease}
+  #clickPrompt{position:fixed;bottom:14%;left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;
+    font:italic 400 13px Georgia,serif;letter-spacing:.36em;text-transform:uppercase;
+    color:#9aa6c4;opacity:0;transition:opacity .8s ease}
+  #clickPrompt.show{opacity:1;animation:pulse 2.6s ease-in-out infinite}
+</style>
+<script>
+  // surfaces module/import failures visibly (also readable in headless screenshots)
+  window.addEventListener('error',function(e){
+    var d=document.createElement('div');
+    d.style.cssText='position:fixed;top:0;left:0;right:0;background:#7a1010;color:#fff;padding:8px;z-index:999;font:12px monospace;white-space:pre-wrap';
+    d.textContent='ERR: '+(e.message||e.type)+(e.filename?(' @ '+e.filename+':'+e.lineno):'');
+    document.body.appendChild(d);
+  },true);
+</script>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<div id="grade"></div>
+<div id="vignette"></div>
+<div id="card">
+  <div id="cardName"></div>
+  <div id="cardYears"></div>
+  <div id="cardLine"></div>
+  <div id="cardEpitaph"></div>
+  <div id="cardStatus"></div>
+</div>
+<div id="hint">WASD to walk &nbsp;·&nbsp; mouse to look</div>
+<div id="clickPrompt">click to take control</div>
+<div id="title">
+  <h1>THE WEB3 GRAVEYARD</h1>
+  <div class="rule"></div>
+  <p class="sub">in memoriam &nbsp;·&nbsp; 2009 – present</p>
+  <p class="enter">click to enter</p>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/* ================================================================
+   0. CONSTANTS / RNG / NOISE / TERRAIN
+   ================================================================ */
+const TAU = Math.PI*2;
+const EMBER = 0xff6b1a, EMBER2 = 0xff8c3a;
+
+// deterministic rng (mulberry32) so the world is identical every load
+let _seed = 1337;
+function rnd(){ _seed|=0; _seed = _seed+0x6D2B79F5|0; let t = Math.imul(_seed^_seed>>>15,1|_seed);
+  t = t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }
+const rr = (a,b)=>a+rnd()*(b-a);
+const pick = arr=>arr[Math.floor(rnd()*arr.length)];
+
+function vnoise(x,z){
+  const xi=Math.floor(x), zi=Math.floor(z), xf=x-xi, zf=z-zi;
+  const h=(a,b)=>{const t=Math.sin(a*127.1+b*311.7)*43758.5453; return t-Math.floor(t);};
+  const u=xf*xf*(3-2*xf), v=zf*zf*(3-2*zf);
+  return h(xi,zi)*(1-u)*(1-v)+h(xi+1,zi)*u*(1-v)+h(xi,zi+1)*(1-u)*v+h(xi+1,zi+1)*u*v;
+}
+
+// cobblestone paths: gate (south, +z) -> fork -> two districts + north walk
+const PATHS = [
+  {w:3.6, pts:[[0,60],[0,26]]},                                   // entrance walk
+  {w:3.0, pts:[[0,26],[0,-54]]},                                  // north walk to the reserved grave
+  {w:2.6, pts:[[0,26],[-8,21],[-17,16],[-26,11],[-34,8]]},        // west: chain cemetery
+  {w:2.6, pts:[[0,26],[8,21],[17,16],[26,11],[34,8]]},            // east: general graveyard
+];
+function segDist(px,pz,ax,az,bx,bz){
+  const dx=bx-ax, dz=bz-az;
+  const t=Math.max(0,Math.min(1,((px-ax)*dx+(pz-az)*dz)/(dx*dx+dz*dz||1)));
+  return Math.hypot(ax+t*dx-px, az+t*dz-pz);
+}
+function pathDist(x,z){ // distance to path EDGE (negative = on the path)
+  let m=1e9;
+  for(const p of PATHS) for(let i=0;i<p.pts.length-1;i++){
+    const d=segDist(x,z,p.pts[i][0],p.pts[i][1],p.pts[i+1][0],p.pts[i+1][1])-p.w/2;
+    if(d<m)m=d;
+  }
+  return m;
+}
+function terrainH(x,z){
+  let h = vnoise(x*0.045,z*0.045)*1.7 + vnoise(x*0.16,z*0.16)*0.32 - 1.0;
+  const dx=x+38, dz=z+8;   h += 3.4*Math.exp(-(dx*dx+dz*dz)/800);   // the chain-cemetery hill
+  const ex=x-40, ez=z+14;  h += 1.0*Math.exp(-(ex*ex+ez*ez)/1150);  // gentle rise, old district
+  const pd = pathDist(x,z);
+  const f = Math.max(0, 1-Math.max(0,pd)/5);                        // settle terrain around paths
+  h = h*(1-f*0.85) + (vnoise(x*0.02,z*0.02)*0.5-0.3)*f*0.85;
+  return h;
+}
+
+/* ================================================================
+   1. THE DATA  (verbatim — accuracy is the joke)
+   ================================================================ */
+// shape: round | point | slab | obelisk    moss: old-district weathering
+const D1 = [ // THE CHAIN CEMETERY — west hill
+  {n:'KADENA',      y:'2019–2025', l:'company ceased all operations, Oct 2025. −99.7% from $27.64', e:'480,000 TPS. market conditions.', s:'deceased',         x:-44, z:2,   shape:'round'},
+  {n:'EOS',         y:'2017–2025', l:'the $4.1B ICO. rebranded to Vaulta and left town',            e:'largest ICO in history',          s:'fled the scene',    x:-52, z:2,   shape:'point'},
+  {n:'CARDANO',     y:'2017–',     l:'the whitepaper was peer-reviewed. the users were theoretical.', e:'we took our time',              s:'technically alive, academically', x:-36, z:2, shape:'point', big:1.18, candle:1},
+  {n:'FANTOM',      y:'2018–2025', l:'reincarnated as Sonic, Jan 2025',                             e:'see forwarding address: $S',      s:'reincarnated',      x:-28, z:2,   shape:'round'},
+  {n:'LOOPRING',    y:'2017–2026', l:'OG zk pioneer. wound down its DEX',                           e:'early. too early. then late.',    s:'deceased',          x:-20, z:2,   shape:'slab'},
+  {n:'TAIKO',       y:'2024–',     l:'bridge exploited June 22, 2026. chain halted.',               e:'nobody noticed',                  s:'technically alive', x:-52, z:-6,  shape:'slab'},
+  {n:'BLAST',       y:'2023–',     l:'TVL left with the airdrop',                                   e:'big bang, bigger exit',           s:'technically alive', x:-44, z:-6,  shape:'round'},
+  {n:'SCROLL',      y:'2022–',     l:'raised $80M. earns under $500/day in fees',                   e:'the quiet part',                  s:'technically alive', x:-36, z:-6,  shape:'slab'},
+  {n:'CANTO',       y:'2022–',     l:'the free public good nobody visits',                          e:'free, as in empty',               s:'technically alive', x:-28, z:-6,  shape:'round'},
+  {n:'MANTA',       y:'2023–',     l:'the farm closed when the airdrop dropped',                    e:'into the pacific',                s:'technically alive', x:-20, z:-6,  shape:'slab'},
+  {n:'MODE',        y:'2023–',     l:'points program ended. so did everything else',                e:'mode: off',                       s:'technically alive', x:-50, z:-14, shape:'round'},
+  {n:'BOBA',        y:'2021–',     l:'an L2 from a time before L2s were cool',                      e:'boba, no customers',              s:'technically alive', x:-42, z:-14, shape:'slab'},
+  {n:'MOONBEAM',    y:'2021–',     l:'~200 daily active users',                                     e:'the beam dimmed',                 s:'technically alive', x:-34, z:-14, shape:'round'},
+  {n:'BERACHAIN',   y:'2025–',     l:'under $100/day in fees',                                      e:'the bears remain',                s:'technically alive', x:-26, z:-14, shape:'slab'},
+  {n:'DEGEN CHAIN', y:'2024–2024', l:'the memecoin L3 that lasted one summer',                      e:'gm. gn.',                         s:'technically alive', x:-46, z:-21, shape:'slab', candle:1},
+  {n:'ICP',         y:'2021–',     l:'−99% from ATH, still posting',                                e:'the internet computer is thinking', s:'technically alive, spiritually 2021', x:-38, z:-21, shape:'round', lean:.14, candle:1},
+];
+const POLYGON = {n:'POLYGON zkEVM', y:'2023–2026',
+  l:'buried July 1, 2026 — yesterday.\nPolygon’s zk-rollup: bought for $250M (Hermez, 2021), launched 2023 as “the flagship.” shut down with 12 months’ notice.\nnot Polygon PoS — that one is technically alive.',
+  e:'the flagship.', s:'deceased', x:-32, z:5.2, shape:'round', big:1.1, fresh:1};
+
+const D2 = [ // THE GENERAL GRAVEYARD — east, the canon
+  {n:'TERRA (LUNA/UST)',      y:'2018–2022', l:'algorithmic stablecoin depeg. ~$40B in a week', e:'steady lads',                                    s:'deceased', x:24, z:-13, shape:'point', big:1.15, moss:1, candle:1},
+  {n:'LUNA 2.0',              y:'2022–2022', l:'small stone leaning against Terra’s',      e:'the sequel nobody watched',                       s:'technically alive', x:25.7, z:-12.4, shape:'slab', small:.62, lean:.42, moss:1},
+  {n:'CELSIUS',               y:'2017–2022', l:'froze withdrawals, then everything else',       e:'unbank yourself',                                 s:'deceased', x:32, z:-13, shape:'round', moss:1},
+  {n:'THREE ARROWS CAPITAL',  y:'2012–2022', l:'supercycle thesis, unhedged',                   e:'the yacht was named Much Wow',                    s:'deceased', x:40, z:-13, shape:'point', moss:1},
+  {n:'BITCONNECT',            y:'2016–2018', l:'it was a ponzi',                                e:'HEY HEY HEEEEY',                                  s:'deceased', x:48, z:-13, shape:'round', big:1.1, moss:1, candle:1},
+  {n:'MT. GOX',               y:'2010–2014', l:'lost 850,000 BTC',                              e:'repayments began a decade later',                 s:'deceased', x:56, z:-13, shape:'point', big:1.22, moss:1, candle:1, lean:.08},
+  {n:'SAFEMOON',              y:'2021–2024', l:'executives arrested, bankruptcy',               e:'safe. moon. neither.',                            s:'deceased', x:24, z:-21, shape:'slab', moss:1, candle:1},
+  {n:'IRON FINANCE',          y:'2021–2021', l:'DeFi’s first large-scale bank run',        e:'$65 → $0.00000003 in one afternoon',              s:'deceased', x:32, z:-21, shape:'round', moss:1, candle:1},
+  {n:'WONDERLAND',            y:'2021–2022', l:'treasury manager was a convicted felon',        e:'(3,3) became (0,0)',                              s:'deceased', x:40, z:-21, shape:'point', moss:1},
+  {n:'FRIEND.TECH',           y:'2023–2024', l:'keys stopped granting access',                  e:'your keys, their $44M',                           s:'deceased', x:48, z:-21, shape:'slab', candle:1},
+  {n:'MULTICHAIN',            y:'2020–2023', l:'CEO arrested, bridge drained',                  e:'the keys were with the CEO. so were the funds.',  s:'deceased', x:56, z:-21, shape:'round', moss:1},
+  {n:'SQUID GAME TOKEN',      y:'2021–2021', l:'couldn’t sell (working as intended)',      e:'the anti-dump mechanism worked perfectly',        s:'deceased', x:26, z:-29, shape:'slab', candle:1},
+  {n:'BALD',                  y:'2023–2023', l:'day-one Base rug',                              e:'the dev apologized in lowercase',                 s:'deceased', x:34, z:-29, shape:'slab', small:.85},
+  {n:'LOOKSRARE',             y:'2022–2024', l:'wash trading dried up',                         e:'looks rare. was common.',                         s:'deceased', x:42, z:-29, shape:'round'},
+  {n:'X2Y2',                  y:'2022–2024', l:'marketplace closed',                            e:'x to doubt',                                      s:'deceased', x:50, z:-29, shape:'slab'},
+];
+const FTX = {n:'FTX', y:'2019–2022', l:'fraud, 8 counts. founder: 25 years.', e:'assets are fine', s:'deceased', x:36.5, z:-4, shape:'point', big:1.3, moss:1, candle:1};
+const ALAMEDA = {n:'ALAMEDA RESEARCH', y:'2017–2022', l:'', e:'it was the same entity', s:'deceased', x:39.7, z:-4, shape:'point', big:1.3, moss:1, candle:1};
+const CONTAGION = [
+  {n:'BLOCKFI', y:'2017–2022', l:'contagion row', e:'they lent to the wrong people', s:'deceased', x:61,   z:-16, shape:'slab', small:.8, moss:1},
+  {n:'VOYAGER', y:'2018–2022', l:'contagion row', e:'they lent to the wrong people', s:'deceased', x:63.4, z:-16, shape:'slab', small:.8, moss:1},
+];
+
+const NARRATIVES = [ // CORNER A — ideas, not projects. plain stones, one candle each.
+  {n:'THE METAVERSE',            y:'2021–2022', e:'a company renamed itself for this',                       x:47, z:-38},
+  {n:'ICOs',                     y:'2017–2018', e:'whitepaper, roadmap, exit',                               x:51, z:-38},
+  {n:'NFT PFPs',                 y:'2021–2022', e:'right click → save as',                                   x:55, z:-38},
+  {n:'PLAY-TO-EARN',             y:'2021–2022', e:'played to earn. earned to zero.',                         x:59, z:-38},
+  {n:'MOVE-TO-EARN',             y:'2022–2022', e:'walked so the treasury could run',                        x:47, z:-41.5},
+  {n:'DEFI 2.0',                 y:'2021–2022', e:'protocol-owned liquidity, community-owned losses',        x:51, z:-41.5},
+  {n:'ALGORITHMIC STABLECOINS',  y:'2018–2022', e:'it was different every time',                             x:55, z:-41.5},
+  {n:'SOCIALFI',                 y:'2023–2024', e:'friends were the exit liquidity we made along the way',   x:59, z:-41.5},
+];
+
+const OBELISK_CARD = {n:'TO THE 99.9%', y:'2024–2026',
+  l:'pump.fun graduates · average lifespan: 24 hours',
+  e:'they were with us for a moment, and the moment passed', s:'', x:-44, z:-50, r:4.5};
+
+// proximity info cards get registered here: {x,z,r,name,years,line,epitaph,status,mats[]}
+const CARDS = [];
+// simple radial obstacles: {x,z,r}
+const OBSTACLES = [];
+
+/* ================================================================
+   2. RENDERER / SCENE / SKY / MOON / LIGHTS
+   ================================================================ */
+const shotMatch = location.hash.match(/^#shot(\d+)/);
+const SHOT = shotMatch ? +shotMatch[1] : 0;
+
+const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.32;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x18233a, 0.016);
+
+const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, 0.1, 600);
+camera.position.set(0, 2, 60);
+scene.add(camera);
+
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ---- sky dome (vertical gradient, unaffected by fog) ----
+{
+  const c=document.createElement('canvas'); c.width=4; c.height=256;
+  const x=c.getContext('2d');
+  const g=x.createLinearGradient(0,0,0,256);
+  g.addColorStop(0.00,'#05070f'); g.addColorStop(0.42,'#0a0e1a');
+  g.addColorStop(0.72,'#101830'); g.addColorStop(1.00,'#1a2440');
+  x.fillStyle=g; x.fillRect(0,0,4,256);
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
+  const sky=new THREE.Mesh(new THREE.SphereGeometry(560,24,14),
+    new THREE.MeshBasicMaterial({map:t,side:THREE.BackSide,fog:false,depthWrite:false}));
+  sky.renderOrder=-10; scene.add(sky);
+}
+
+// ---- stars ----
+{
+  const N=340, pos=new Float32Array(N*3);
+  for(let i=0;i<N;i++){
+    const az=rr(0,TAU), el=rr(0.06,1.35), r=520;
+    pos[i*3]=Math.cos(az)*Math.cos(el)*r; pos[i*3+1]=Math.sin(el)*r; pos[i*3+2]=Math.sin(az)*Math.cos(el)*r;
+  }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xaebadd,size:1.5,sizeAttenuation:false,
+    transparent:true,opacity:.5,fog:false,depthWrite:false})));
+}
+
+// ---- the moon: big, low, behind the chain-cemetery hill ----
+const MOONPOS = new THREE.Vector3(-92, 26, -215);
+{
+  const moon=new THREE.Mesh(new THREE.CircleGeometry(29,48),
+    new THREE.MeshBasicMaterial({color:0xe8eeff,fog:false,side:THREE.DoubleSide}));
+  moon.position.copy(MOONPOS); moon.lookAt(0,4,20); scene.add(moon);
+  const c=document.createElement('canvas'); c.width=c.height=256;
+  const x=c.getContext('2d');
+  const g=x.createRadialGradient(128,128,10,128,128,128);
+  g.addColorStop(0,'rgba(205,218,255,.55)'); g.addColorStop(.35,'rgba(160,180,240,.16)');
+  g.addColorStop(1,'rgba(140,160,230,0)');
+  x.fillStyle=g; x.fillRect(0,0,256,256);
+  const t=new THREE.CanvasTexture(c);
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:t,blending:THREE.AdditiveBlending,
+    transparent:true,depthWrite:false,fog:false}));
+  glow.position.copy(MOONPOS).addScaledVector(new THREE.Vector3().sub(MOONPOS).normalize(), 30);
+  glow.scale.setScalar(190); scene.add(glow);
+}
+
+// ---- lights: cold moonlight, near-black ambient, ember accents come later ----
+scene.add(new THREE.HemisphereLight(0x36497a, 0x232d24, 1.5));
+const moonLight = new THREE.DirectionalLight(0xafc0ec, 2.0);
+moonLight.position.set(-68, 78, -42);
+moonLight.target.position.set(0,0,0);
+moonLight.castShadow = true;
+moonLight.shadow.mapSize.set(2048,2048);
+moonLight.shadow.camera.left=-80; moonLight.shadow.camera.right=80;
+moonLight.shadow.camera.top=80;  moonLight.shadow.camera.bottom=-80;
+moonLight.shadow.camera.near=10; moonLight.shadow.camera.far=280;
+moonLight.shadow.bias=-0.0006; moonLight.shadow.normalBias=0.6;
+scene.add(moonLight, moonLight.target);
+const fill = new THREE.DirectionalLight(0x44557d, 1.7);
+fill.position.set(20, 85, 95);
+scene.add(fill);
+
+/* ================================================================
+   3. GROUND (one big painted canvas: grass, cobbles, grave beds)
+   ================================================================ */
+const GSIZE=200, GRES=2048, PXM=GRES/GSIZE;
+const w2cx = x => (x+GSIZE/2)*PXM;
+const w2cy = z => (z+GSIZE/2)*PXM;
+
+const groundCanvas=document.createElement('canvas');
+groundCanvas.width=groundCanvas.height=GRES;
+{
+  const x=groundCanvas.getContext('2d');
+  x.fillStyle='#2c3830'; x.fillRect(0,0,GRES,GRES);
+  // mottle
+  for(let i=0;i<9000;i++){
+    x.fillStyle=pick(['rgba(22,30,22,.35)','rgba(40,52,41,.3)','rgba(32,38,46,.25)','rgba(26,36,28,.3)','rgba(48,58,48,.18)']);
+    const r=rr(2,14); x.beginPath(); x.arc(rnd()*GRES,rnd()*GRES,r,0,TAU); x.fill();
+  }
+  // dark edge falloff
+  const vg=x.createRadialGradient(GRES/2,GRES/2,GRES*.28,GRES/2,GRES/2,GRES*.62);
+  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(3,5,6,.32)');
+  x.fillStyle=vg; x.fillRect(0,0,GRES,GRES);
+
+  // cobblestone paths: dark bed, then stones
+  for(const p of PATHS){
+    x.strokeStyle='#2b3038'; x.lineCap='round'; x.lineJoin='round';
+    x.lineWidth=(p.w+0.7)*PXM;
+    x.beginPath(); x.moveTo(w2cx(p.pts[0][0]),w2cy(p.pts[0][1]));
+    for(let i=1;i<p.pts.length;i++) x.lineTo(w2cx(p.pts[i][0]),w2cy(p.pts[i][1]));
+    x.stroke();
+  }
+  for(const p of PATHS){
+    for(let i=0;i<p.pts.length-1;i++){
+      const [ax,az]=p.pts[i], [bx,bz]=p.pts[i+1];
+      const len=Math.hypot(bx-ax,bz-az), steps=Math.ceil(len/0.55);
+      const nx=(bz-az)/len, nz=-(bx-ax)/len; // perpendicular
+      for(let s=0;s<=steps;s++){
+        const t=s/steps, cx=ax+(bx-ax)*t, cz=az+(bz-az)*t;
+        const cols=Math.floor(p.w/0.5);
+        for(let k=0;k<cols;k++){
+          const off=(k/(cols-1)-0.5)*(p.w-0.55)+rr(-.09,.09);
+          const sx=cx+nx*off, sz=cz+nz*off;
+          x.fillStyle=pick(['#4d5560','#454c56','#575f6b','#3f454e','#525a66']);
+          x.save();
+          x.translate(w2cx(sx),w2cy(sz)); x.rotate(rr(0,TAU));
+          x.beginPath(); x.ellipse(0,0,rr(.15,.21)*PXM,rr(.11,.16)*PXM,0,0,TAU); x.fill();
+          x.restore();
+        }
+      }
+    }
+  }
+  // wear line down the middle of the main walk
+  x.strokeStyle='rgba(10,12,16,.22)'; x.lineWidth=1.1*PXM;
+  x.beginPath(); x.moveTo(w2cx(0),w2cy(60)); x.lineTo(w2cx(0),w2cy(-54)); x.stroke();
+
+  // grave beds (dark soil ellipse in front of every named stone)
+  const beds=[...D1,POLYGON,...D2,FTX,ALAMEDA,...CONTAGION,...NARRATIVES];
+  for(const b of beds){
+    const g2=x.createRadialGradient(0,0,2,0,0,1.05*PXM);
+    g2.addColorStop(0,'rgba(16,14,11,.85)'); g2.addColorStop(1,'rgba(16,14,11,0)');
+    x.save(); x.translate(w2cx(b.x),w2cy(b.z+1.0)); x.scale(0.85,0.55);
+    x.fillStyle=g2; x.beginPath(); x.arc(0,0,1.15*PXM,0,TAU); x.fill(); x.restore();
+  }
+  // fresh brown dirt: polygon zkEVM + the reserved plot
+  for(const f of [[POLYGON.x+.45,POLYGON.z+1.1,1.4],[0,-52.6,1.4]]){
+    x.save(); x.translate(w2cx(f[0]),w2cy(f[1])); x.scale(1,.62);
+    x.fillStyle='rgba(58,44,30,.9)'; x.beginPath(); x.arc(0,0,f[2]*PXM,0,TAU); x.fill();
+    x.fillStyle='rgba(40,30,20,.5)';
+    for(let i=0;i<26;i++){x.beginPath();x.arc(rr(-1,1)*f[2]*PXM,rr(-1,1)*f[2]*PXM,rr(1,4),0,TAU);x.fill();}
+    x.restore();
+  }
+  // the open grave: a hard black rectangle reads as depth at night
+  x.save(); x.translate(w2cx(0),w2cy(-52.6)); x.rotate(.03);
+  x.fillStyle='#020304'; x.fillRect(-0.55*PXM,-1.05*PXM,1.1*PXM,2.1*PXM); x.restore();
+}
+const groundTex=new THREE.CanvasTexture(groundCanvas);
+groundTex.colorSpace=THREE.SRGBColorSpace; groundTex.anisotropy=4;
+
+{
+  const g=new THREE.PlaneGeometry(GSIZE,GSIZE,130,130);
+  g.rotateX(-Math.PI/2);
+  const pos=g.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    pos.setY(i, terrainH(pos.getX(i), pos.getZ(i)));
+  }
+  g.computeVertexNormals();
+  const ground=new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:groundTex}));
+  ground.receiveShadow=true;
+  scene.add(ground);
+}
+
+/* ================================================================
+   4. CANVAS HELPERS + STONE FACES
+   ================================================================ */
+function canvasTex(w,h,draw){
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  draw(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=4;
+  return t;
+}
+function engrave(x,text,cx,cy,font,dark,light){
+  x.font=font; x.textAlign='center'; x.textBaseline='middle';
+  x.fillStyle=light||'rgba(226,234,252,0.30)'; x.fillText(text,cx,cy+2);
+  x.fillStyle=dark||'rgba(8,10,16,1)';         x.fillText(text,cx,cy);
+}
+function wrapWords(x,text,maxW){
+  const words=text.split(' '), lines=[]; let cur='';
+  for(const w of words){
+    const t=cur?cur+' '+w:w;
+    if(x.measureText(t).width>maxW && cur){lines.push(cur); cur=w;} else cur=t;
+  }
+  if(cur)lines.push(cur);
+  return lines;
+}
+
+// one canvas per unique stone: silhouette-matched face with noise, cracks, moss, carved text
+function stoneFace(o){ // {shape,w,h,tint,moss,name,years,epitaph,motif}
+  const W=256, H=Math.max(200,Math.round(256*o.h/o.w));
+  return canvasTex(W,H,(x)=>{
+    const path=()=>{
+      x.beginPath();
+      if(o.shape==='round'){
+        const r=W/2-6;
+        x.moveTo(6,H); x.lineTo(6,r+8); x.arc(W/2,r+8,r,Math.PI,0); x.lineTo(W-6,H);
+      }else if(o.shape==='point'){
+        x.moveTo(8,H); x.lineTo(8,H*.34);
+        x.quadraticCurveTo(W*.10,H*.10,W/2,H*.035);
+        x.quadraticCurveTo(W*.90,H*.10,W-8,H*.34); x.lineTo(W-8,H);
+      }else{ // slab / obelisk / plain
+        x.moveTo(8,H); x.lineTo(8,14); x.quadraticCurveTo(8,7,16,7);
+        x.lineTo(W-16,7); x.quadraticCurveTo(W-8,7,W-8,14); x.lineTo(W-8,H);
+      }
+      x.closePath();
+    };
+    path(); x.save(); x.clip();
+    // base stone
+    x.fillStyle=o.tint; x.fillRect(0,0,W,H);
+    for(let i=0;i<900;i++){
+      x.fillStyle=`rgba(${rnd()<.5?'8,10,16':'190,200,220'},${rr(.02,.07)})`;
+      x.fillRect(rnd()*W,rnd()*H,rr(1,3),rr(1,3));
+    }
+    // cracks
+    const nCracks=o.moss?3:(rnd()<.5?1:2);
+    x.strokeStyle='rgba(10,12,18,.4)'; x.lineWidth=1.2;
+    for(let i=0;i<nCracks;i++){
+      let px=rr(20,W-20), py=rr(10,H*.4);
+      x.beginPath(); x.moveTo(px,py);
+      for(let s=0;s<5;s++){px+=rr(-14,14); py+=rr(8,26); x.lineTo(px,py);}
+      x.stroke();
+    }
+    // moss
+    if(o.moss){
+      for(let i=0;i<26;i++){
+        const my=rr(H*.55,H), mx=rnd()<.6?rr(0,W*.22):rr(W*.7,W);
+        x.fillStyle=`rgba(${pick(['44,58,36','36,50,32','50,62,38'])},${rr(.14,.32)})`;
+        x.beginPath(); x.arc(rnd()<.5?mx:rr(0,W),my,rr(4,16),0,TAU); x.fill();
+      }
+    }
+    // edge shading
+    x.restore(); path();
+    x.strokeStyle='rgba(4,6,10,.5)'; x.lineWidth=9; x.stroke();
+    x.strokeStyle='rgba(4,6,10,.35)'; x.lineWidth=4; x.stroke();
+    path(); x.save(); x.clip();
+
+    // ---- carved text ----
+    const topPad = o.shape==='point'?H*.24 : o.shape==='round'?H*.22 : H*.16;
+    let cy=topPad;
+    if(o.motif){ engrave(x,o.motif,W/2,cy,`400 ${Math.round(H*.05)}px Georgia`); cy+=H*.075; }
+    // name (wrapped, auto-shrunk)
+    let fs=38;
+    x.font=`700 ${fs}px Georgia`;
+    let lines=wrapWords(x,o.name,W-44);
+    while(lines.length>2 && fs>18){fs-=2; x.font=`700 ${fs}px Georgia`; lines=wrapWords(x,o.name,W-44);}
+    while(lines.some(l=>{x.font=`700 ${fs}px Georgia`;return x.measureText(l).width>W-40;}) && fs>14) fs-=1;
+    for(const l of lines){ engrave(x,l,W/2,cy,`700 ${fs}px Georgia`); cy+=fs*1.18; }
+    cy+=6;
+    if(o.years){ engrave(x,o.years,W/2,cy,`400 ${Math.round(fs*.62)}px Georgia`); cy+=fs*.9; }
+    // divider
+    x.fillStyle='rgba(15,18,26,.5)'; x.fillRect(W/2-26,cy,52,2); cy+=16;
+    // epitaph, italic, bottom-weighted
+    if(o.epitaph){
+      const efs=17; x.font=`italic 400 ${efs}px Georgia`;
+      const el=wrapWords(x,'“'+o.epitaph+'”',W-52);
+      let ey=Math.max(cy+8, H-66-(el.length-1)*efs*1.25);
+      for(const l of el){ engrave(x,l,W/2,ey,`italic 400 ${efs}px Georgia`); ey+=efs*1.25; }
+    }
+    x.restore();
+  });
+}
+
+function woodTex(w,h,text,opts={}){
+  return canvasTex(w,h,(x)=>{
+    x.fillStyle=opts.bg||'#2a231a'; x.fillRect(0,0,w,h);
+    for(let i=0;i<h/4;i++){ // grain
+      x.strokeStyle=`rgba(${rnd()<.5?'12,9,5':'58,48,34'},${rr(.08,.25)})`;
+      x.lineWidth=rr(.5,2);
+      x.beginPath(); x.moveTo(0,rnd()*h);
+      x.bezierCurveTo(w*.3,rnd()*h,w*.6,rnd()*h,w,rnd()*h); x.stroke();
+    }
+    if(text){
+      x.font=`700 ${opts.fs||Math.round(h*.42)}px Georgia`;
+      x.textAlign='center'; x.textBaseline='middle';
+      x.fillStyle='rgba(0,0,0,.55)'; x.fillText(text,w/2,h/2+2);
+      x.fillStyle=opts.fg||'#c9bb98'; x.fillText(text,w/2,h/2);
+    }
+  });
+}
+function brassTex(w,h,linesArr,fs){
+  return canvasTex(w,h,(x)=>{
+    const g=x.createLinearGradient(0,0,0,h);
+    g.addColorStop(0,'#6e5f38'); g.addColorStop(.5,'#84744a'); g.addColorStop(1,'#5c4e2e');
+    x.fillStyle=g; x.fillRect(0,0,w,h);
+    x.strokeStyle='rgba(30,24,10,.8)'; x.lineWidth=6; x.strokeRect(3,3,w-6,h-6);
+    for(let i=0;i<160;i++){x.fillStyle=`rgba(20,16,6,${rr(.04,.14)})`;x.fillRect(rnd()*w,rnd()*h,rr(1,4),rr(1,4));}
+    x.textAlign='center'; x.textBaseline='middle';
+    const lh=fs*1.35, y0=h/2-(linesArr.length-1)*lh/2;
+    linesArr.forEach((l,i)=>{
+      x.font=`${i===0&&linesArr.length>1?'700':'italic 400'} ${fs}px Georgia`;
+      x.fillStyle='rgba(28,22,8,.9)'; x.fillText(l,w/2,y0+i*lh+1);
+      x.fillStyle='rgba(240,228,190,.22)'; x.fillText(l,w/2,y0+i*lh-1);
+    });
+  });
+}
+
+/* ================================================================
+   5. STONE GEOMETRY + GRAVE BUILDER
+   ================================================================ */
+function stoneBodyGeo(shape,w,h,d){
+  if(shape==='slab'){ return new THREE.BoxGeometry(w,h,d).translate(0,h/2,0); }
+  const s=new THREE.Shape();
+  if(shape==='round'){
+    const r=w/2;
+    s.moveTo(-w/2,0); s.lineTo(-w/2,h-r); s.absarc(0,h-r,r,Math.PI,0,true); s.lineTo(w/2,0);
+  }else{ // point (gothic arch)
+    s.moveTo(-w/2,0); s.lineTo(-w/2,h*.66);
+    s.quadraticCurveTo(-w*.40,h*.92,0,h);
+    s.quadraticCurveTo(w*.40,h*.92,w/2,h*.66); s.lineTo(w/2,0);
+  }
+  s.closePath();
+  const g=new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelThickness:.015,bevelSize:.015,bevelSegments:1,curveSegments:10});
+  g.translate(0,0,-d/2);
+  return g;
+}
+
+const plinthGeo=new THREE.BoxGeometry(1,1,1);
+const graveGlowables=[]; // for the nearest-stone ember rim
+
+// builds a stone, registers its card + obstacle. e: data entry; o: visual opts
+function buildGrave(e,o={}){
+  const g=new THREE.Group();
+  const scale=(e.big||1)*(e.small||1);
+  const w=(o.w||1.0)*scale, h=(o.h||1.35)*scale, d=(o.d||.22)*scale;
+  const shape=e.shape||'slab';
+  const tint=o.tint||pick(['#6f7683','#7a8290','#697080','#767c86','#828a99']);
+  const bodyMat=new THREE.MeshLambertMaterial({color:new THREE.Color(tint).multiplyScalar(.9)});
+  const body=new THREE.Mesh(stoneBodyGeo(shape,w,h,d),bodyMat);
+  body.castShadow=true;
+  g.add(body);
+  // face plate: rectangle with alpha-cut silhouette texture
+  const face=stoneFace({shape,w,h,tint,moss:e.moss,name:e.n,years:e.y,epitaph:e.e,motif:o.motif});
+  const plateMat=new THREE.MeshLambertMaterial({map:face,alphaTest:.5});
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(w*.985,h*.985),plateMat);
+  plate.position.set(0,h*.4925,d/2+.024);
+  g.add(plate);
+  // plinth
+  const pm=new THREE.Mesh(plinthGeo,bodyMat);
+  pm.scale.set(w*1.25,.14*scale,d*2.2); pm.position.y=.07*scale; pm.castShadow=true;
+  g.add(pm);
+
+  const ty=terrainH(e.x,e.z);
+  g.position.set(e.x,ty-.03,e.z);
+  g.rotation.y=(o.yaw!==undefined?o.yaw:0)+rr(-.07,.07);
+  g.rotation.z=(e.lean||0)*(rnd()<.5?1:-1)||rr(-.035,.035);
+  g.rotation.x=rr(-.03,.03);
+  scene.add(g);
+
+  const mats=[bodyMat,plateMat];
+  if(!o.noCard) CARDS.push({x:e.x,z:e.z,r:o.cardR||3,name:e.n,years:e.y,line:e.l||'',epitaph:e.e||'',status:e.s||'',mats});
+  OBSTACLES.push({x:e.x,z:e.z,r:.62*scale});
+  const nCandles = o.candleN!==undefined ? o.candleN
+    : (e.candle||o.candle) ? 2+(rnd()<.5?1:0)
+    : (rnd()<.5?1:0);
+  for(let ci=0;ci<nCandles;ci++)
+    addCandle(e.x+rr(-.62,.62)*w, ty, e.z+.4+d+rr(0,.28));
+  return {group:g,h,mats,ty};
+}
+
+/* ---- candles + flames (ember accents) ---- */
+const flameTex=canvasTex(64,64,(x)=>{
+  const g=x.createRadialGradient(32,34,2,32,34,30);
+  g.addColorStop(0,'rgba(255,214,150,1)'); g.addColorStop(.25,'rgba(255,140,50,.85)');
+  g.addColorStop(.6,'rgba(255,100,20,.28)'); g.addColorStop(1,'rgba(255,90,10,0)');
+  x.fillStyle=g; x.fillRect(0,0,64,64);
+});
+const flames=[]; // {spr, base, speed, phase}
+const lampLights=[]; // {light, seed, base}
+const candleMat=new THREE.MeshLambertMaterial({color:0xb9b0a0});
+const candleGeo=new THREE.CylinderGeometry(.042,.05,.16,7);
+function addCandle(x,ty,z){
+  const c=new THREE.Mesh(candleGeo,candleMat);
+  c.position.set(x,ty+.08,z); scene.add(c);
+  addFlame(x,ty+.22,z,.3);
+}
+function addFlame(x,y,z,s){
+  const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:flameTex,blending:THREE.AdditiveBlending,
+    transparent:true,depthWrite:false}));
+  spr.position.set(x,y,z); spr.scale.setScalar(s);
+  scene.add(spr);
+  flames.push({spr,base:s,speed:rr(9,14),phase:rr(0,TAU)});
+  return spr;
+}
+
+/* ================================================================
+   6. POPULATE THE DISTRICTS
+   ================================================================ */
+const D1_TINTS=['#727a88','#7c8492','#69707e','#79808c'];
+for(const e of D1) buildGrave(e,{tint:pick(D1_TINTS), h:e.shape==='point'?1.55:1.35});
+
+// D2: older, taller, more ornate
+for(const e of D2) buildGrave(e,{tint:pick(['#6a6f7a','#757a86','#616672','#707684']),
+  h:e.shape==='point'?1.7:1.45, w:1.05, motif:e.moss?'✦':''});
+
+// narrative plot: plain uniform stones, one candle each
+for(const e of NARRATIVES) buildGrave({...e,shape:'slab',s:'deceased',l:''},
+  {w:.82,h:1.05,d:.16,tint:'#6d727c',candleN:1,cardR:2.6});
+
+/* ---- ETHEREUM KILLER row: five identical stones. no dates. no cards. ---- */
+{
+  const face=stoneFace({shape:'slab',w:.85,h:1.1,tint:'#6d727c',name:'ETHEREUM KILLER',years:'',epitaph:''});
+  const bodyMat=new THREE.MeshLambertMaterial({color:0x5e636d});
+  const plateMat=new THREE.MeshLambertMaterial({map:face,alphaTest:.5});
+  const bodyGeo=stoneBodyGeo('slab',.85,1.1,.16);
+  const plateGeo=new THREE.PlaneGeometry(.84,1.09);
+  for(let i=0;i<5;i++){
+    const x=47+i*3, z=-44.5, g=new THREE.Group();
+    const b=new THREE.Mesh(bodyGeo,bodyMat); b.castShadow=true;
+    const p=new THREE.Mesh(plateGeo,plateMat); p.position.set(0,.545,.088);
+    g.add(b,p);
+    g.position.set(x,terrainH(x,z)-.02,z); // perfectly even. perfectly identical. eerie.
+    scene.add(g);
+    OBSTACLES.push({x,z,r:.5});
+  }
+}
+
+/* ---- the fresh grave: POLYGON zkEVM ---- */
+const moundGeo=new THREE.SphereGeometry(1,10,7);
+const dirtMat=new THREE.MeshLambertMaterial({color:0x4a3826});
+function addMound(x,z,sx,sz,h){
+  const m=new THREE.Mesh(moundGeo,dirtMat);
+  m.scale.set(sx,h,sz); m.position.set(x,terrainH(x,z)+.02,z);
+  m.castShadow=true; scene.add(m);
+  return m;
+}
+function addShovel(x,z,yaw){
+  const g=new THREE.Group();
+  const handle=new THREE.Mesh(new THREE.CylinderGeometry(.036,.036,1.25,6),
+    new THREE.MeshLambertMaterial({color:0x544532}));
+  handle.position.y=.58;
+  const grip=new THREE.Mesh(new THREE.BoxGeometry(.24,.07,.05),
+    new THREE.MeshLambertMaterial({color:0x544532}));
+  grip.position.y=1.2;
+  const blade=new THREE.Mesh(new THREE.BoxGeometry(.24,.34,.045),
+    new THREE.MeshLambertMaterial({color:0x596070}));
+  blade.position.y=-.08;
+  g.add(handle,grip,blade);
+  g.position.set(x,terrainH(x,z)+.26,z);
+  g.rotation.set(-.55,yaw,.12);
+  g.children.forEach(c=>c.castShadow=true);
+  scene.add(g);
+}
+{
+  const yaw=.38; // quarter-turned toward the path where visitors arrive
+  const pg=buildGrave(POLYGON,{tint:'#98a0af',cardR:3.4,yaw,candleN:0}); // new stone: brighter, uncracked
+  const fx=Math.sin(yaw), fz=Math.cos(yaw), rx=fz, rz=-fx;
+  const mx=POLYGON.x+fx*1.2, mz=POLYGON.z+fz*1.2;  // the mound lies over the plot, in front of the stone
+  const mound=addMound(mx,mz,.6,1.0,.42);
+  mound.rotation.y=yaw;
+  addShovel(mx+rx*.5,mz+rz*.5,yaw+.8);
+  const ty=pg.ty;
+  addCandle(POLYGON.x+rx*.75+fx*.5, ty, POLYGON.z+rz*.75+fz*.5);
+  addCandle(POLYGON.x-rx*.72+fx*.55, ty, POLYGON.z-rz*.72+fz*.55);
+  const pl=new THREE.PointLight(EMBER,3,8,2);
+  pl.position.set(POLYGON.x+fx*.7,ty+.6,POLYGON.z+fz*.7); scene.add(pl);
+}
+
+/* ---- FTX / ALAMEDA: one wide double plot ---- */
+{
+  buildGrave(FTX,{tint:'#666c78',cardR:3.2});
+  buildGrave(ALAMEDA,{tint:'#666c78',cardR:3.2});
+  // brass plaque between them, angled back
+  const plq=new THREE.Mesh(new THREE.BoxGeometry(.8,.5,.05),
+    new THREE.MeshLambertMaterial({map:brassTex(256,160,['together at last.','always were.'],26),emissive:0x1c1406}));
+  const px=38.1, pz=-3.4, ty=terrainH(px,pz);
+  plq.position.set(px,ty+.22,pz); plq.rotation.x=-.55;
+  scene.add(plq);
+  CARDS.push({x:px,z:pz,r:2.2,name:'FTX · ALAMEDA',years:'',line:'a small brass plaque',
+    epitaph:'together at last. always were.',status:'',mats:[plq.material]});
+  const pl=new THREE.PointLight(EMBER,2.5,8,2);
+  pl.position.set(px,ty+.6,pz+.5); scene.add(pl);
+}
+
+/* ---- contagion row: two small matching stones, one shared plaque ---- */
+for(const e of CONTAGION) buildGrave(e,{tint:'#6a707c',h:1.15,cardR:2.6});
+
+/* ---- CORNER B: the memecoin field ---- */
+{
+  // one obelisk
+  const g=new THREE.Group();
+  const oMat=new THREE.MeshLambertMaterial({color:0x788092});
+  const base=new THREE.Mesh(new THREE.BoxGeometry(1.15,.5,1.15),oMat); base.position.y=.25;
+  const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.26,.5,3.6,4),oMat);
+  shaft.rotation.y=Math.PI/4; shaft.position.y=2.3;
+  const tip=new THREE.Mesh(new THREE.ConeGeometry(.3,.5,4),oMat);
+  tip.rotation.y=Math.PI/4; tip.position.y=4.35;
+  [base,shaft,tip].forEach(m=>{m.castShadow=true; g.add(m);});
+  const face=stoneFace({shape:'slab',w:.8,h:2.0,tint:'#788092',
+    name:'TO THE 99.9%',years:'2024–2026',epitaph:'they were with us for a moment, and the moment passed'});
+  const plateMat=new THREE.MeshLambertMaterial({map:face,alphaTest:.5});
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(.62,1.7),plateMat);
+  plate.position.set(0,1.6,.44); plate.rotation.x=-.066;
+  g.add(plate);
+  const ty=terrainH(OBELISK_CARD.x,OBELISK_CARD.z);
+  g.position.set(OBELISK_CARD.x,ty,OBELISK_CARD.z);
+  scene.add(g);
+  CARDS.push({x:OBELISK_CARD.x,z:OBELISK_CARD.z,r:OBELISK_CARD.r,name:OBELISK_CARD.n,years:OBELISK_CARD.y,
+    line:OBELISK_CARD.l,epitaph:OBELISK_CARD.e,status:'',mats:[oMat,plateMat]});
+  OBSTACLES.push({x:OBELISK_CARD.x,z:OBELISK_CARD.z,r:1.1});
+
+  // thousands of tiny identical unmarked stones, stretching into the fog
+  const tiny=new THREE.BoxGeometry(.2,.34,.07); tiny.translate(0,.17,0);
+  const tinyMat=new THREE.MeshLambertMaterial({color:0xffffff});
+  const dummy=new THREE.Object3D();
+  const spots=[];
+  for(let gx=-66;gx<=-22;gx+=.8) for(let gz=-64;gz<=-36;gz+=.8){
+    const x=gx+rr(-.3,.3), z=gz+rr(-.3,.3);
+    const dOb=Math.hypot(x-OBELISK_CARD.x,z-OBELISK_CARD.z);
+    if(dOb<2.6 || pathDist(x,z)<1.2) continue;
+    if(x<-54 && z<-52 && rnd()<.35) continue; // ragged far corner
+    spots.push([x,z]);
+  }
+  const field=new THREE.InstancedMesh(tiny,tinyMat,spots.length);
+  const col=new THREE.Color();
+  spots.forEach(([x,z],i)=>{
+    dummy.position.set(x,terrainH(x,z)-.02,z);
+    dummy.rotation.set(rr(-.22,.22),rr(0,TAU),rr(-.22,.22));
+    dummy.scale.setScalar(rr(.8,1.15));
+    dummy.updateMatrix();
+    field.setMatrixAt(i,dummy.matrix);
+    field.setColorAt(i,col.setHSL(.6,rr(.02,.06),rr(.32,.45)));
+  });
+  field.instanceColor.needsUpdate=true;
+  field.frustumCulled=false;
+  scene.add(field);
+}
+
+/* ---- CORNER C: the reserved grave ---- */
+{
+  const x=0, z=-54, ty=terrainH(x,z);
+  buildGrave({n:'RESERVED',y:'',e:'',s:'',x,z,shape:'round'},
+    {tint:'#9aa2b1',noCard:true,candleN:0,h:1.3});
+  addMound(x-1.4,z+1.4,.9,.6,.42);
+  addShovel(x-1.7,z+1.0,-2.2);
+  // fresh orange flowers, already waiting
+  const fg=new THREE.Group();
+  const stemMat=new THREE.MeshLambertMaterial({color:0x2e4028});
+  const petalMat=new THREE.MeshLambertMaterial({color:EMBER2,emissive:0x53200a});
+  for(let i=0;i<7;i++){
+    const stem=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.5,4),stemMat);
+    stem.position.set(rr(-.1,.1),.25,i*.035-.12); stem.rotation.z=rr(-.3,.3);
+    const head=new THREE.Mesh(new THREE.SphereGeometry(.05,6,5),petalMat);
+    head.position.set(stem.position.x-Math.sin(stem.rotation.z)*.25,.5,stem.position.z);
+    fg.add(stem,head);
+  }
+  fg.position.set(x+.9,ty-.14,z+1.3);
+  fg.rotation.set(Math.PI/2-.25,0,.6); // lying beside the open grave
+  scene.add(fg);
+}
+
+/* ---- warm ember light over the special graves ---- */
+for(const [x,z] of [[-36,2.6],[-42,-20.4],[24,-12.2],[52,-12.2],[28,-28.2],[53,-35.5]]){
+  const l=new THREE.PointLight(EMBER,3.2,9,2);
+  l.position.set(x,terrainH(x,z)+.7,z+.6); scene.add(l);
+  lampLights.push({light:l,seed:rr(0,100),base:3.2});
+}
+
+/* ---- one blank tombstone facing the wrong way ---- */
+{
+  const x=20,z=-33;
+  const g=new THREE.Group();
+  const bodyMat=new THREE.MeshLambertMaterial({color:0x676d79});
+  const b=new THREE.Mesh(stoneBodyGeo('round',.95,1.3,.2),bodyMat);
+  b.castShadow=true; g.add(b);
+  // tiny text on the BACK — which is the side you can see
+  const back=canvasTex(256,340,(c)=>{
+    c.fillStyle='#6c727e'; c.fillRect(0,0,256,340);
+    for(let i=0;i<500;i++){c.fillStyle=`rgba(10,12,18,${rr(.02,.08)})`;c.fillRect(rnd()*256,rnd()*340,2,2);}
+    c.textAlign='center'; c.font='italic 400 13px Georgia';
+    c.fillStyle='rgba(18,21,28,.85)';
+    c.fillText('flipped. like everything else.',128,300);
+  });
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(.9,1.24),
+    new THREE.MeshLambertMaterial({map:back}));
+  plate.position.set(0,.63,-.125); plate.rotation.y=Math.PI;
+  g.add(plate);
+  g.position.set(x,terrainH(x,z)-.02,z);
+  g.rotation.y=Math.PI+rr(-.05,.05); // face turned away from the whole graveyard
+  scene.add(g);
+  CARDS.push({x,z,r:2.4,name:'(unmarked)',years:'',line:'facing the wrong way',
+    epitaph:'flipped. like everything else.',status:'',mats:[bodyMat,plate.material]});
+  OBSTACLES.push({x,z,r:.6});
+}
+
+/* ---- a few blank weathered fillers deep in the fog (no names, no cards) ---- */
+{
+  const spots=[[-56,-28],[-58,-16],[-14,-12],[-12,-28],[14,-8],[62,-32],[64,-6],[16,10],[-16,-40],[24,-44]];
+  const fillMat=new THREE.MeshLambertMaterial({color:0x565c68});
+  for(const [x,z] of spots){
+    const shape=pick(['round','slab','point']);
+    const m=new THREE.Mesh(stoneBodyGeo(shape,rr(.7,1),rr(.9,1.3),.18),fillMat);
+    m.position.set(x,terrainH(x,z)-.05,z);
+    m.rotation.set(rr(-.08,.08),rr(0,TAU),rr(-.14,.14));
+    m.castShadow=true; scene.add(m);
+    OBSTACLES.push({x,z,r:.5});
+  }
+}
+
+/* ================================================================
+   7. DEAD TREES (procedural branching silhouettes)
+   ================================================================ */
+function treeGeo(){
+  const parts=[];
+  const grow=(mat,len,rad,depth)=>{
+    const seg=new THREE.CylinderGeometry(rad*.62,rad,len,5);
+    seg.translate(0,len/2,0); seg.applyMatrix4(mat);
+    parts.push(seg);
+    if(depth>=4) return;
+    const tip=new THREE.Matrix4().makeTranslation(0,len,0).premultiply(mat);
+    const n=depth===0?3:(rnd()<.7?2:3);
+    for(let i=0;i<n;i++){
+      const m=new THREE.Matrix4()
+        .makeRotationFromEuler(new THREE.Euler(rr(-.25,.25),rr(0,TAU),rr(.38,.95)*(rnd()<.5?1:-1)))
+        .premultiply(tip);
+      grow(m,len*rr(.58,.72),rad*.58,depth+1);
+    }
+  };
+  grow(new THREE.Matrix4().makeRotationZ(rr(-.12,.12)),rr(2.1,3.0),rr(.2,.28),0);
+  return mergeGeometries(parts);
+}
+{
+  const treeMat=new THREE.MeshLambertMaterial({color:0x0c0e14});
+  const variants=[treeGeo(),treeGeo(),treeGeo(),treeGeo()];
+  const spots=[[3,-52],[-9,-46],[-56,6],[-60,-12],[-22,20],[26,22],[60,2],[64,-24],[44,-50],
+               [-62,-36],[14,-38],[-44,24],[62,18],[-30,-34],[58,12],[-60,38],[34,38],[-38,40]];
+  spots.forEach(([x,z],i)=>{
+    const m=new THREE.Mesh(variants[i%4],treeMat);
+    m.position.set(x,terrainH(x,z)-.1,z);
+    m.rotation.y=rr(0,TAU); m.scale.setScalar(rr(1.15,2.0));
+    m.castShadow=true; scene.add(m);
+    OBSTACLES.push({x,z,r:.55});
+  });
+}
+
+/* ================================================================
+   8. IRON FENCE (crooked, instanced) + plot fences
+   ================================================================ */
+{
+  const postGeo=mergeGeometries([
+    new THREE.BoxGeometry(.075,1.45,.075).translate(0,.72,0),
+    new THREE.ConeGeometry(.075,.2,4).translate(0,1.53,0),
+  ]);
+  const railGeo=new THREE.BoxGeometry(1,.05,.04);
+  const ironMat=new THREE.MeshLambertMaterial({color:0x14171f});
+  const posts=[], rails=[];
+  function fenceRun(ax,az,bx,bz,scale,step){
+    const len=Math.hypot(bx-ax,bz-az), n=Math.max(1,Math.round(len/step));
+    let prev=null;
+    for(let i=0;i<=n;i++){
+      const t=i/n, x=ax+(bx-ax)*t, z=az+(bz-az)*t, y=terrainH(x,z);
+      if(rnd()>.03) posts.push({x,y,z,tilt:rr(-.09,.09),tilt2:rr(-.06,.06),scale}); // a few missing
+      if(prev){
+        for(const hy of [ .52, 1.08]){
+          const mx=(prev.x+x)/2, mz=(prev.z+z)/2, my=(prev.y+y)/2+hy*scale;
+          rails.push({x:mx,y:my,z:mz,len:Math.hypot(x-prev.x,z-prev.z,y-prev.y),
+            yaw:Math.atan2(-(z-prev.z),x-prev.x),pitch:Math.atan2(y-prev.y,Math.hypot(x-prev.x,z-prev.z)),scale});
+        }
+      }
+      prev={x,y,z};
+    }
+  }
+  // perimeter (gap at the gate: x -3.5..3.5 at z=66)
+  fenceRun(-68,56,-3.5,56,1,2.2); fenceRun(3.5,56,68,56,1,2.2);
+  fenceRun(68,56,68,-62,1,2.2);   fenceRun(68,-62,-68,-62,1,2.2);
+  fenceRun(-68,-62,-68,56,1,2.2);
+  // narrative plot fence (gap on the south side near x=52)
+  fenceRun(45,-35,50.6,-35,.62,1.6); fenceRun(53.4,-35,61,-35,.62,1.6);
+  fenceRun(61,-35,61,-47,.62,1.6);  fenceRun(61,-47,45,-47,.62,1.6);
+  fenceRun(45,-47,45,-35,.62,1.6);
+  // FTX plot: a low rail around the double grave
+  fenceRun(34.5,-2.2,41.5,-2.2,.42,1.4); fenceRun(41.5,-2.2,41.5,-6,.42,1.4);
+  fenceRun(41.5,-6,34.5,-6,.42,1.4);     fenceRun(34.5,-6,34.5,-2.2,.42,1.4);
+
+  const dummy=new THREE.Object3D();
+  const postMesh=new THREE.InstancedMesh(postGeo,ironMat,posts.length);
+  posts.forEach((p,i)=>{
+    dummy.position.set(p.x,p.y-.05,p.z);
+    dummy.rotation.set(p.tilt,0,p.tilt2);
+    dummy.scale.setScalar(p.scale);
+    dummy.updateMatrix(); postMesh.setMatrixAt(i,dummy.matrix);
+  });
+  postMesh.castShadow=true; postMesh.frustumCulled=false;
+  scene.add(postMesh);
+  const railMesh=new THREE.InstancedMesh(railGeo,ironMat,rails.length);
+  rails.forEach((r,i)=>{
+    dummy.position.set(r.x,r.y,r.z);
+    dummy.rotation.set(0,r.yaw,r.pitch);
+    dummy.scale.set(r.len,r.scale,r.scale);
+    dummy.updateMatrix(); railMesh.setMatrixAt(i,dummy.matrix);
+  });
+  railMesh.frustumCulled=false;
+  scene.add(railMesh);
+}
+
+/* ================================================================
+   9. THE ENTRANCE: arch, gates, plaque, noticeboard
+   ================================================================ */
+{
+  const stoneMat=new THREE.MeshLambertMaterial({color:0x596070});
+  const ironMat=new THREE.MeshLambertMaterial({color:0x171a22});
+  for(const sx of [-3.6,3.6]){
+    const p=new THREE.Mesh(new THREE.BoxGeometry(.85,4.6,.85),stoneMat);
+    p.position.set(sx,terrainH(sx,56)+1.1,56);
+    const cap=new THREE.Mesh(new THREE.BoxGeometry(1.1,.22,1.1),stoneMat);
+    cap.position.set(sx,terrainH(sx,56)+3.5,56);
+    const ball=new THREE.Mesh(new THREE.SphereGeometry(.3,8,6),stoneMat);
+    ball.position.set(sx,terrainH(sx,56)+3.85,56);
+    [p,cap,ball].forEach(m=>{m.castShadow=true; scene.add(m);});
+    addFlame(sx,terrainH(sx,56)+4.32,56,.68);
+    const tl=new THREE.PointLight(EMBER,10,14,2);
+    tl.position.set(sx,terrainH(sx,56)+3.7,56.9); scene.add(tl);
+    OBSTACLES.push({x:sx,z:56,r:.75});
+  }
+  const arc=new THREE.Mesh(new THREE.TorusGeometry(3.6,.09,8,32,Math.PI),ironMat);
+  arc.position.set(0,3.4,56); arc.castShadow=true; scene.add(arc);
+  // wrought-iron lettering across the arch
+  const archText=canvasTex(1024,220,(x)=>{
+    x.textAlign='center'; x.textBaseline='middle';
+    const msg='WEB3 MEMORIAL PARK';
+    x.font='700 58px Georgia';
+    const R=900, cxp=512, cyp=R+64;
+    const total=x.measureText(msg).width*1.18;
+    let acc=-total/2;
+    for(const ch of msg){
+      const w=x.measureText(ch).width*1.18, a=(acc+w/2)/R;
+      x.save(); x.translate(cxp+Math.sin(a)*R,cyp-Math.cos(a)*R); x.rotate(a);
+      x.fillStyle='#3a4152'; x.fillText(ch,0,3);
+      x.fillStyle='#99a4be'; x.fillText(ch,0,0);
+      x.restore(); acc+=w;
+    }
+  });
+  const banner=new THREE.Mesh(new THREE.PlaneGeometry(7.2,1.55),
+    new THREE.MeshBasicMaterial({map:archText,transparent:true,side:THREE.DoubleSide}));
+  banner.position.set(0,4.35,56); scene.add(banner);
+  // weathered plaque hanging beneath
+  const plaque=new THREE.Mesh(new THREE.BoxGeometry(2.3,.5,.05),
+    new THREE.MeshLambertMaterial({map:brassTex(512,120,['visitors down 97% from ATH'],30),emissive:0x241a08}));
+  plaque.position.set(0,2.75,56); scene.add(plaque);
+  for(const cx of [-.9,.9]){
+    const chain=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.55,4),ironMat);
+    chain.position.set(cx,3.25,56); scene.add(chain);
+  }
+  CARDS.push({x:0,z:54.5,r:3.2,name:'WEB3 MEMORIAL PARK',years:'',
+    line:'visitors down 97% from ATH',epitaph:'',status:'',mats:[plaque.material]});
+  // open iron gates, swung inward
+  for(const side of [-1,1]){
+    const gate=new THREE.Group();
+    for(let i=0;i<6;i++){
+      const bar=new THREE.Mesh(new THREE.CylinderGeometry(.028,.028,2.1,5),ironMat);
+      bar.position.set(i*.5+.25,1.05,0); gate.add(bar);
+    }
+    for(const hy of [.35,1.8]){
+      const h=new THREE.Mesh(new THREE.BoxGeometry(3.0,.06,.05),ironMat);
+      h.position.set(1.5,hy,0); gate.add(h);
+    }
+    gate.position.set(side*3.15,terrainH(side*3.15,55)-.02,55.4);
+    gate.rotation.y=side>0?Math.PI-2.5:2.5; gate.scale.x=side;
+    gate.children.forEach(c=>c.castShadow=true);
+    scene.add(gate);
+  }
+}
+
+/* ---- noticeboard by the gate ---- */
+{
+  const x=6.6,z=49.5,ty=terrainH(x,z);
+  const g=new THREE.Group();
+  const wood=new THREE.MeshLambertMaterial({color:0x2c251b});
+  for(const px of [-.85,.85]){
+    const post=new THREE.Mesh(new THREE.BoxGeometry(.1,2.2,.1),wood);
+    post.position.set(px,1.1,0); g.add(post);
+  }
+  const board=new THREE.Mesh(new THREE.BoxGeometry(1.9,1.15,.06),
+    new THREE.MeshLambertMaterial({map:woodTex(512,320,'',{bg:'#241e15'})}));
+  board.position.set(0,1.55,0); g.add(board);
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(2.1,.08,.3),wood);
+  roof.position.set(0,2.18,.05); roof.rotation.x=.25; g.add(roof);
+  const notes=[
+    ['LOST: private keys','reward 850,000 BTC'],
+    ['airdrop farming club','meetings discontinued'],
+    ['have you seen','this roadmap?'],
+  ];
+  notes.forEach((n,i)=>{
+    const tex=canvasTex(128,128,(c)=>{
+      c.fillStyle='#b6ac93'; c.fillRect(0,0,128,128);
+      for(let k=0;k<60;k++){c.fillStyle=`rgba(60,50,30,${rr(.03,.12)})`;c.fillRect(rnd()*128,rnd()*128,3,3);}
+      c.fillStyle='#2a2318'; c.textAlign='center'; c.font='700 13px Georgia';
+      c.fillText(n[0],64,52); c.font='400 12px Georgia'; c.fillText(n[1],64,74);
+      c.fillStyle='#3a3122'; c.beginPath(); c.arc(64,14,4,0,TAU); c.fill(); // pin
+    });
+    const note=new THREE.Mesh(new THREE.PlaneGeometry(.42,.42),
+      new THREE.MeshLambertMaterial({map:tex}));
+    note.position.set(-.6+i*.6,1.55+rr(-.06,.06),.045);
+    note.rotation.z=rr(-.12,.12);
+    g.add(note);
+  });
+  g.position.set(x,ty,z); g.rotation.y=-.5; // angled toward the path
+  g.children.forEach(c=>c.castShadow=true);
+  scene.add(g);
+  CARDS.push({x,z,r:2.8,name:'NOTICE BOARD',years:'',
+    line:'LOST: private keys — reward 850,000 BTC\nairdrop farming club — meetings discontinued\nhave you seen this roadmap?',
+    epitaph:'',status:'',mats:[board.material]});
+  OBSTACLES.push({x,z,r:.9});
+}
+
+/* ================================================================
+   10. SIGNPOSTS / LAMPS / BENCH / FOUNTAIN / NARRATIVE SIGN
+   ================================================================ */
+{ // fork signposts: arrow boards. chain cemetery is WEST, general graveyard is EAST.
+  const g=new THREE.Group();
+  const wood=new THREE.MeshLambertMaterial({color:0x2e2417});
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.09,2.7,7),wood);
+  pole.position.y=1.35; g.add(pole);
+  const cap=new THREE.Mesh(new THREE.SphereGeometry(.08,7,6),wood);
+  cap.position.y=2.72; g.add(cap);
+  const signTex=t=>canvasTex(640,96,(x)=>{
+    x.fillStyle='#2b2318'; x.fillRect(0,0,640,96);
+    for(let i=0;i<22;i++){
+      x.strokeStyle=`rgba(${rnd()<.5?'14,10,5':'60,50,34'},${rr(.05,.14)})`;
+      x.lineWidth=rr(.5,1.4);
+      x.beginPath(); x.moveTo(0,rnd()*96);
+      x.bezierCurveTo(200,rnd()*96,430,rnd()*96,640,rnd()*96); x.stroke();
+    }
+    x.font='700 46px Georgia'; x.textAlign='center'; x.textBaseline='middle';
+    x.fillStyle='rgba(0,0,0,.65)'; x.fillText(t,320,51);
+    x.fillStyle='#e4d6b0'; x.fillText(t,320,48);
+  });
+  const tri=new THREE.Shape();
+  tri.moveTo(0,-.18); tri.lineTo(.3,0); tri.lineTo(0,.18); tri.closePath();
+  const tipGeo=new THREE.ExtrudeGeometry(tri,{depth:.07,bevelEnabled:false});
+  const arrowBoard=(text,dir,y)=>{ // dir -1 = points west (left), +1 = points east (right)
+    const b=new THREE.Group(), L=1.85;
+    const off=dir*(L/2-.12); // attach at the tail so the pole never crosses the lettering
+    const body=new THREE.Mesh(new THREE.BoxGeometry(L,.36,.07),wood);
+    body.position.x=off; b.add(body);
+    const tip=new THREE.Mesh(tipGeo,wood);
+    tip.rotation.y=dir<0?Math.PI:0;
+    tip.position.set(dir*L/2+off,0,dir<0?.035:-.035);
+    b.add(tip);
+    const face=new THREE.Mesh(new THREE.PlaneGeometry(L*.96,.3),
+      new THREE.MeshLambertMaterial({map:signTex(text)}));
+    face.position.set(off,0,.042); b.add(face);
+    b.position.y=y;
+    return b;
+  };
+  const b1=arrowBoard('CHAIN CEMETERY',-1,2.18); b1.rotation.y=-.28;
+  const b2=arrowBoard('GENERAL GRAVEYARD',1,1.72); b2.rotation.y=.28;
+  g.add(b1,b2);
+  g.position.set(2.4,terrainH(2.4,24.5),24.5); g.rotation.z=.04;
+  g.traverse(c=>{if(c.isMesh)c.castShadow=true;});
+  scene.add(g);
+  OBSTACLES.push({x:2.4,z:24.5,r:.35});
+}
+{ // narrative plot gate sign
+  const g=new THREE.Group();
+  const wood=new THREE.MeshLambertMaterial({color:0x2a2115});
+  for(const px of [-1.1,1.1]){
+    const post=new THREE.Mesh(new THREE.BoxGeometry(.09,1.9,.09),wood);
+    post.position.set(px,.95,0); g.add(post);
+  }
+  const nw=new THREE.MeshLambertMaterial({color:0x2a2115});
+  const nm=new THREE.MeshLambertMaterial({map:woodTex(768,128,'HERE LIE THE NARRATIVES',{fs:42})});
+  const board=new THREE.Mesh(new THREE.BoxGeometry(2.5,.42,.05),[nw,nw,nw,nw,nm,nm]);
+  board.position.set(0,1.6,0); g.add(board);
+  g.position.set(52,terrainH(52,-34.8),-34.8);
+  g.children.forEach(c=>c.castShadow=true);
+  scene.add(g);
+}
+
+/* ---- leaning lampposts with flickering ember flames ---- */
+{
+  const ironMat=new THREE.MeshLambertMaterial({color:0x171a22});
+  const spots=[[2.6,46,-.05],[-2.7,35,.07],[-12.5,14,.09],[12.5,14,-.06],[2.4,-20,.05],[-2.2,-42,-.08]];
+  for(const [x,z,leanZ] of spots){
+    const ty=terrainH(x,z);
+    const g=new THREE.Group();
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(.05,.08,3.3,7),ironMat);
+    pole.position.y=1.65; g.add(pole);
+    const cage=new THREE.Mesh(new THREE.BoxGeometry(.34,.44,.34),
+      new THREE.MeshLambertMaterial({color:0x171a22,transparent:true,opacity:.9}));
+    cage.position.y=3.45; g.add(cage);
+    const glass=new THREE.Mesh(new THREE.BoxGeometry(.26,.32,.26),
+      new THREE.MeshBasicMaterial({color:0xff9a40}));
+    glass.position.y=3.45; g.add(glass);
+    const cap=new THREE.Mesh(new THREE.ConeGeometry(.32,.26,4),ironMat);
+    cap.position.y=3.75; cap.rotation.y=Math.PI/4; g.add(cap);
+    g.position.set(x,ty,z); g.rotation.z=leanZ; g.rotation.x=rr(-.03,.03);
+    g.children.forEach(c=>c.castShadow=true);
+    scene.add(g);
+    const light=new THREE.PointLight(EMBER,14,15,2);
+    light.position.set(x-leanZ*3.4,ty+3.45,z);
+    scene.add(light);
+    addFlame(x-leanZ*3.4,ty+3.47,z,.6);
+    lampLights.push({light,seed:rr(0,100),base:14});
+    OBSTACLES.push({x,z,r:.3});
+  }
+}
+
+/* ---- park bench (brass plaque: sub-$1 gas fees) ---- */
+{
+  const x=-5.6,z=40,ty=terrainH(x,z);
+  const g=new THREE.Group();
+  const wood=new THREE.MeshLambertMaterial({color:0x33291c});
+  const iron=new THREE.MeshLambertMaterial({color:0x14171f});
+  for(const sx of [-.8,.8]){
+    const leg=new THREE.Mesh(new THREE.BoxGeometry(.08,.45,.5),iron);
+    leg.position.set(sx,.22,0); g.add(leg);
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(.08,.5,.45),iron);
+    arm.position.set(sx,.7,-.18); arm.rotation.x=-.22; g.add(arm);
+  }
+  for(let i=0;i<3;i++){
+    const slat=new THREE.Mesh(new THREE.BoxGeometry(1.8,.045,.13),wood);
+    slat.position.set(0,.46,-.14+i*.15); g.add(slat);
+  }
+  for(let i=0;i<2;i++){
+    const slat=new THREE.Mesh(new THREE.BoxGeometry(1.8,.13,.045),wood);
+    slat.position.set(0,.72+i*.2,-.28-i*.05); slat.rotation.x=-.2; g.add(slat);
+  }
+  const plq=new THREE.Mesh(new THREE.PlaneGeometry(.66,.14),
+    new THREE.MeshLambertMaterial({map:brassTex(512,96,['in loving memory of sub-$1 gas fees','2015 – 2021'],26)}));
+  plq.position.set(0,.94,-.345); plq.rotation.x=-.2;
+  g.add(plq);
+  g.position.set(x,ty,z); g.rotation.y=Math.PI/2-.2; // facing the path
+  g.children.forEach(c=>c.castShadow=true);
+  scene.add(g);
+  CARDS.push({x,z,r:2.4,name:'SUB-$1 GAS FEES',years:'2015–2021',line:'in loving memory',
+    epitaph:'',status:'deceased',mats:[plq.material]});
+  OBSTACLES.push({x,z,r:1});
+}
+
+/* ---- the dried-up TVL fountain ---- */
+{
+  const x=12,z=23,ty=terrainH(x,z);
+  const stone=new THREE.MeshLambertMaterial({color:0x565d6b,side:THREE.DoubleSide});
+  const g=new THREE.Group();
+  const basin=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.5,.85,18,1,true),stone);
+  basin.position.y=.3; g.add(basin);
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(2.2,.13,8,18),stone);
+  rim.rotation.x=Math.PI/2; rim.position.y=.72; g.add(rim);
+  const floor=new THREE.Mesh(new THREE.CircleGeometry(2.25,18),
+    new THREE.MeshLambertMaterial({map:canvasTex(256,256,(c)=>{
+      c.fillStyle='#2a2d33'; c.fillRect(0,0,256,256);
+      c.strokeStyle='rgba(8,10,14,.7)'; c.lineWidth=2; // cracked dry bed
+      for(let i=0;i<14;i++){
+        let px=128,py=128; c.beginPath(); c.moveTo(px,py);
+        const a=rr(0,TAU);
+        for(let s=1;s<6;s++){px=128+Math.cos(a+rr(-.4,.4))*s*22; py=128+Math.sin(a+rr(-.4,.4))*s*22; c.lineTo(px,py);}
+        c.stroke();
+      }
+    })}));
+  floor.rotation.x=-Math.PI/2; floor.position.y=.3; g.add(floor);
+  const ped=new THREE.Mesh(new THREE.CylinderGeometry(.22,.3,1.1,10),stone);
+  ped.position.y=.8; g.add(ped);
+  const bowl=new THREE.Mesh(new THREE.CylinderGeometry(.75,.2,.3,12,1,true),stone);
+  bowl.position.y=1.45; g.add(bowl);
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(.8,.34),
+    new THREE.MeshLambertMaterial({map:canvasTex(256,110,(c)=>{
+      c.fillStyle='#4b515d'; c.fillRect(0,0,256,110);
+      c.textAlign='center'; c.font='700 58px Georgia';
+      c.fillStyle='rgba(240,244,255,.14)'; c.fillText('T V L',128,60);
+      c.fillStyle='rgba(14,17,24,.9)'; c.fillText('T V L',128,57);
+    })}));
+  sign.position.set(0,.5,2.48); sign.rotation.x=-.1; g.add(sign);
+  g.position.set(x,ty-.18,z); g.rotation.y=-1.15; // seated into the ground, plate facing the fork
+  g.children.forEach(c=>c.castShadow=true);
+  scene.add(g);
+  CARDS.push({x,z,r:3.4,name:'TVL',years:'',line:'ornamental fountain. dry.',
+    epitaph:'it flowed once',status:'evaporated',mats:[stone]});
+  OBSTACLES.push({x,z,r:2.6});
+}
+
+/* ================================================================
+   10b. EASTER EGGS — verified artifacts, played straight
+   ================================================================ */
+{ // the cornerstone: where all of this started
+  const x=4.4,z=56.6,ty=terrainH(x,z);
+  const stone=new THREE.MeshLambertMaterial({color:0x646b79});
+  const block=new THREE.Mesh(new THREE.BoxGeometry(.64,.5,.48),stone);
+  block.position.set(x,ty+.24,z); block.rotation.y=.07; block.castShadow=true;
+  scene.add(block);
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(.56,.42),
+    new THREE.MeshLambertMaterial({map:canvasTex(256,192,(c)=>{
+      c.fillStyle='#69717f'; c.fillRect(0,0,256,192);
+      for(let i=0;i<300;i++){c.fillStyle=`rgba(10,12,18,${rr(.02,.08)})`;c.fillRect(rnd()*256,rnd()*192,2,2);}
+      engrave(c,'EST. 3 JANUARY 2009',128,42,'700 21px Georgia');
+      c.fillStyle='rgba(15,18,26,.5)'; c.fillRect(96,62,64,2);
+      engrave(c,'“Chancellor on brink of',128,96,'italic 400 17px Georgia');
+      engrave(c,'second bailout for banks”',128,120,'italic 400 17px Georgia');
+      engrave(c,'— The Times',128,156,'400 13px Georgia');
+    })}));
+  plate.position.set(x-.017,ty+.26,z+.246); plate.rotation.y=.07;
+  scene.add(plate);
+  CARDS.push({x,z,r:2.4,name:'CORNERSTONE',years:'2009',
+    line:'the genesis block, 3 January 2009',
+    epitaph:'Chancellor on brink of second bailout for banks',
+    status:'load-bearing',mats:[stone,plate.material]});
+  OBSTACLES.push({x,z,r:.5});
+}
+
+{ // two pizzas, petrified. 10,000 BTC.
+  const x=-8.5,z=44,ty=terrainH(x,z);
+  const g=new THREE.Group();
+  const stone=new THREE.MeshLambertMaterial({color:0x6b7280});
+  const plinth=new THREE.Mesh(new THREE.BoxGeometry(1.2,.55,.9),stone);
+  plinth.position.y=.27; g.add(plinth);
+  const pizzaTop=new THREE.MeshLambertMaterial({map:canvasTex(128,128,(c)=>{
+    c.fillStyle='#7a8290'; c.beginPath(); c.arc(64,64,62,0,TAU); c.fill();
+    c.fillStyle='#6d7482'; c.beginPath(); c.arc(64,64,50,0,TAU); c.fill();
+    c.strokeStyle='rgba(22,26,34,.55)'; c.lineWidth=2.5;
+    for(let i=0;i<8;i++){const a=i/8*TAU;c.beginPath();c.moveTo(64,64);c.lineTo(64+Math.cos(a)*58,64+Math.sin(a)*58);c.stroke();}
+    c.fillStyle='rgba(40,45,56,.85)';
+    for(let i=0;i<9;i++){const a=rr(0,TAU),r=rr(14,42);c.beginPath();c.arc(64+Math.cos(a)*r,64+Math.sin(a)*r,rr(4,6),0,TAU);c.fill();}
+  })});
+  for(const [px,pz,rot] of [[-.27,.06,.3],[.3,-.05,-.5]]){
+    const p=new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,.055,18),[stone,pizzaTop,stone]);
+    p.position.set(px,.585,pz); p.rotation.y=rot; g.add(p);
+  }
+  const plq=new THREE.Mesh(new THREE.PlaneGeometry(.8,.26),
+    new THREE.MeshLambertMaterial({map:brassTex(320,104,['TWO PIZZAS','10,000 BTC · 22 MAY 2010'],24)}));
+  plq.position.set(0,.31,.46); plq.rotation.x=-.12; g.add(plq);
+  g.position.set(x,ty,z); g.rotation.y=Math.PI/2-.3; // facing the main walk
+  g.children.forEach(c=>c.castShadow=true);
+  scene.add(g);
+  addCandle(x+.7,ty,z-.55);
+  CARDS.push({x,z,r:2.6,name:'TWO PIZZAS',years:'2010',
+    line:'bought for 10,000 BTC · May 22, 2010',
+    epitaph:'they were delicious',status:'digested',mats:[stone,plq.material]});
+  OBSTACLES.push({x,z,r:.9});
+}
+
+{ // a rug. beside the grave of BALD.
+  const x=35.6,z=-30.9,ty=terrainH(x,z);
+  const rugMat=new THREE.MeshLambertMaterial({map:canvasTex(128,128,(c)=>{
+    c.fillStyle='#463037'; c.fillRect(0,0,128,128);
+    for(let i=0;i<8;i++){c.fillStyle=i%2?'#392529':'#523a41';c.fillRect(0,i*17,128,8);}
+    for(let i=0;i<200;i++){c.fillStyle=`rgba(12,10,10,${rr(.04,.12)})`;c.fillRect(rnd()*128,rnd()*128,2,2);}
+  })});
+  const rug=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,1.35,10),rugMat);
+  rug.position.set(x,ty+.12,z);
+  rug.rotation.set(0,.7,Math.PI/2);
+  rug.castShadow=true; scene.add(rug);
+  const flap=new THREE.Mesh(new THREE.PlaneGeometry(.5,.42),
+    new THREE.MeshLambertMaterial({map:rugMat.map,side:THREE.DoubleSide}));
+  flap.rotation.set(-Math.PI/2,0,.7); flap.position.set(x+.33,ty+.02,z+.3);
+  scene.add(flap);
+  CARDS.push({x,z,r:2.2,name:'A RUG',years:'',
+    line:'one (1) rug. recently rolled.',epitaph:'',status:'pulled',mats:[rugMat]});
+  OBSTACLES.push({x,z,r:.5});
+}
+
+{ // the rock. one of 100.
+  const x=45,z=-31.6,ty=terrainH(x,z);
+  const g=new THREE.Group();
+  const stone=new THREE.MeshLambertMaterial({color:0x596070});
+  const ped=new THREE.Mesh(new THREE.CylinderGeometry(.32,.4,.95,10),stone);
+  ped.position.y=.47; g.add(ped);
+  const top=new THREE.Mesh(new THREE.BoxGeometry(.62,.08,.62),stone);
+  top.position.y=.98; g.add(top);
+  const rock=new THREE.Mesh(new THREE.IcosahedronGeometry(.24,0),
+    new THREE.MeshLambertMaterial({color:0x7e8595}));
+  rock.position.y=1.2; rock.rotation.set(.4,.9,.2); g.add(rock);
+  const plq=new THREE.Mesh(new THREE.PlaneGeometry(.56,.2),
+    new THREE.MeshLambertMaterial({map:brassTex(280,100,['ROCK','sold for $1.3M · 2021'],22)}));
+  plq.position.set(0,.62,.38); plq.rotation.x=-.28; g.add(plq);
+  g.position.set(x,ty,z); g.rotation.y=-.4;
+  g.children.forEach(c=>c.castShadow=true);
+  scene.add(g);
+  CARDS.push({x,z,r:2.6,name:'ROCK',years:'2017–',
+    line:'a JPEG of a rock. one of 100. sold for $1.3M in August 2021.',
+    epitaph:'serves no purpose beyond being able to be bought and sold',
+    status:'right click → saved',mats:[stone,rock.material,plq.material]});
+  OBSTACLES.push({x,z,r:.6});
+}
+
+{ // ethereum mining, 2015–2022
+  const x=62.5,z=6,ty=terrainH(x,z);
+  const g=new THREE.Group();
+  const gpuMat=new THREE.MeshLambertMaterial({color:0x20242e});
+  const fanMat=new THREE.MeshLambertMaterial({color:0x2f3542});
+  let n=0;
+  for(const [gx,gy,gz,ry] of [[-.3,.07,.1,.2],[.28,.07,-.08,-.3],[0,.07,.42,.9],
+                              [-.1,.21,.05,-.15],[.25,.21,.25,.5],[.05,.35,.15,.1]]){
+    const gpu=new THREE.Mesh(new THREE.BoxGeometry(.58,.14,.32),gpuMat);
+    gpu.position.set(gx,gy,gz); gpu.rotation.y=ry; gpu.rotation.z=rr(-.06,.06);
+    g.add(gpu);
+    if(n++<3) for(const fx of [-.14,.14]){
+      const fan=new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.015,10),fanMat);
+      fan.position.set(gx+fx,gy+.075,gz); fan.rotation.y=ry;
+      g.add(fan);
+    }
+  }
+  g.position.set(x+.9,ty,z-.3); g.children.forEach(c=>c.castShadow=true);
+  scene.add(g);
+  // the marker stone
+  const sg=new THREE.Group();
+  const bodyMat=new THREE.MeshLambertMaterial({color:0x5e646f});
+  const body=new THREE.Mesh(stoneBodyGeo('slab',.85,.95,.16),bodyMat);
+  body.castShadow=true; sg.add(body);
+  const face=stoneFace({shape:'slab',w:.85,h:.95,tint:'#6a7080',
+    name:'ETHEREUM MINING',years:'2015–2022',epitaph:'the GPUs never knew'});
+  const plateMat=new THREE.MeshLambertMaterial({map:face,alphaTest:.5});
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(.84,.94),plateMat);
+  plate.position.set(0,.47,.09); sg.add(plate);
+  sg.position.set(x-.35,ty-.02,z); sg.rotation.y=-.55; // faces into the grounds
+  scene.add(sg);
+  addCandle(x-.35,ty,z+.6);
+  CARDS.push({x,z,r:3,name:'ETHEREUM MINING',years:'2015–2022',
+    line:'proof-of-work, switched off at block 15,537,393',
+    epitaph:'the GPUs never knew',status:'merged',mats:[bodyMat,plateMat,gpuMat]});
+  OBSTACLES.push({x,z,r:1});
+}
+
+{ // a door, ajar, to nowhere
+  const x=18,z=-46,ty=terrainH(x,z);
+  const g=new THREE.Group();
+  const wood=new THREE.MeshLambertMaterial({color:0x2c251b});
+  for(const px of [-.55,.55]){
+    const post=new THREE.Mesh(new THREE.BoxGeometry(.13,2.25,.13),wood);
+    post.position.set(px,1.12,0); g.add(post);
+  }
+  const lintel=new THREE.Mesh(new THREE.BoxGeometry(1.4,.15,.15),wood);
+  lintel.position.y=2.22; g.add(lintel);
+  const hinge=new THREE.Group();
+  const door=new THREE.Mesh(new THREE.BoxGeometry(.96,2.08,.06),
+    new THREE.MeshLambertMaterial({map:woodTex(192,384,'',{bg:'#241d13'})}));
+  door.position.x=.48; hinge.add(door);
+  const knob=new THREE.Mesh(new THREE.SphereGeometry(.035,7,6),
+    new THREE.MeshLambertMaterial({color:0x6a5c38}));
+  knob.position.set(.86,-.02,.06); hinge.add(knob);
+  hinge.position.set(-.49,1.09,0); hinge.rotation.y=-.75; // ajar
+  g.add(hinge);
+  const sign=new THREE.Mesh(new THREE.BoxGeometry(.8,.28,.05),
+    new THREE.MeshLambertMaterial({map:woodTex(256,96,'EXIT',{fs:52})}));
+  sign.position.y=2.5; g.add(sign);
+  g.position.set(x,ty,z); g.rotation.y=-.5; // catches the eye from the north walk
+  g.traverse(c=>{if(c.isMesh)c.castShadow=true;});
+  scene.add(g);
+  CARDS.push({x,z,r:2.8,name:'EXIT',years:'',
+    line:'a door to nowhere. heavy foot traffic, 2021–2022.',
+    epitaph:'',status:'ajar',mats:[wood,door.material]});
+  OBSTACLES.push({x,z,r:.8});
+}
+
+{ // the landfill. 8,000 BTC, somewhere below.
+  const x=-56,z=32,ty=terrainH(x,z);
+  const g=new THREE.Group();
+  const trash=new THREE.MeshLambertMaterial({color:0x252a24});
+  for(let i=0;i<8;i++){
+    const bag=new THREE.Mesh(new THREE.SphereGeometry(rr(.28,.5),7,6),trash);
+    bag.scale.y=.55;
+    bag.position.set(rr(-1.1,1.1),rr(.05,.32),rr(-1.1,1.1));
+    bag.rotation.y=rr(0,TAU); g.add(bag);
+  }
+  const wood=new THREE.MeshLambertMaterial({color:0x2c251b});
+  for(const [px,pz] of [[-2,-2],[2,-2],[2,2],[-2,2]]){
+    const post=new THREE.Mesh(new THREE.BoxGeometry(.09,1.1,.09),wood);
+    post.position.set(px,.5,pz); post.rotation.z=rr(-.1,.1); g.add(post);
+  }
+  for(const [rx,rz,ry] of [[0,-2,0],[0,2,0],[-2,0,Math.PI/2],[2,0,Math.PI/2]]){
+    const rail=new THREE.Mesh(new THREE.BoxGeometry(4,.06,.05),wood);
+    rail.position.set(rx,.85,rz); rail.rotation.y=ry; rail.rotation.z=rr(-.03,.03);
+    g.add(rail);
+  }
+  for(const px of [-.82,.82]){
+    const post=new THREE.Mesh(new THREE.BoxGeometry(.09,1.7,.09),wood);
+    post.position.set(px,.8,2.42); g.add(post);
+  }
+  const board=new THREE.Mesh(new THREE.BoxGeometry(1.5,.34,.05),
+    new THREE.MeshLambertMaterial({map:woodTex(512,112,'LANDFILL',{fs:52})}));
+  board.position.set(0,1.42,2.42); g.add(board);
+  g.position.set(x,ty,z); g.rotation.y=2.3; // sign faces the grounds
+  // a lantern left burning on the sign post — someone is still looking
+  const lx=x+Math.sin(2.3)*2.42-Math.cos(2.3)*.82, lz=z+Math.cos(2.3)*2.42+Math.sin(2.3)*.82;
+  addFlame(lx,ty+1.78,lz,.4);
+  const ll=new THREE.PointLight(EMBER,4,10,2);
+  ll.position.set(lx,ty+1.7,lz); scene.add(ll);
+  lampLights.push({light:ll,seed:rr(0,100),base:4});
+  g.traverse(c=>{if(c.isMesh)c.castShadow=true;});
+  scene.add(g);
+  CARDS.push({x,z,r:3.6,name:'THE LANDFILL',years:'2013–',
+    line:'somewhere below: one hard drive. 8,000 BTC.\nthe court ruled that what enters a landfill belongs to the landfill.',
+    epitaph:'appeal dismissed',status:'compacted',mats:[trash,board.material]});
+  OBSTACLES.push({x,z,r:2.4});
+}
+
+/* ================================================================
+   11. GRASS / FIREFLIES / GROUND FOG / MOON SHAFTS
+   ================================================================ */
+{ // instanced grass tufts (two crossed alpha planes)
+  const bladeTex=canvasTex(128,96,(x)=>{
+    x.clearRect(0,0,128,96);
+    for(let i=0;i<11;i++){
+      const bx=10+i*11+rr(-4,4), tip=bx+rr(-14,14), h=rr(38,88);
+      x.fillStyle=pick(['#242e1e','#1c2418','#2a3424','#202a1c']);
+      x.beginPath(); x.moveTo(bx-3.2,96); x.quadraticCurveTo(bx,96-h*.6,tip,96-h);
+      x.quadraticCurveTo(bx,96-h*.5,bx+3.2,96); x.fill();
+    }
+  });
+  const p1=new THREE.PlaneGeometry(.55,.42); p1.translate(0,.21,0);
+  const p2=p1.clone(); p2.rotateY(Math.PI/2);
+  const tuft=mergeGeometries([p1,p2]);
+  const mat=new THREE.MeshLambertMaterial({map:bladeTex,alphaTest:.45,side:THREE.DoubleSide});
+  const N=1700, m=new THREE.InstancedMesh(tuft,mat,N);
+  const dummy=new THREE.Object3D(), col=new THREE.Color();
+  let placed=0, guard=0;
+  while(placed<N && guard++<N*8){
+    const x=rr(-72,72), z=rr(-61,54);
+    if(pathDist(x,z)<0.9) continue;
+    dummy.position.set(x,terrainH(x,z),z);
+    dummy.rotation.y=rr(0,TAU);
+    dummy.scale.set(rr(.7,1.5),rr(.6,1.6),rr(.7,1.5));
+    dummy.updateMatrix();
+    m.setMatrixAt(placed,dummy.matrix);
+    m.setColorAt(placed,col.setHSL(.3,rr(.1,.25),rr(.28,.5)));
+    placed++;
+  }
+  m.instanceColor.needsUpdate=true;
+  m.frustumCulled=false;
+  scene.add(m);
+}
+
+// ---- fireflies: ~60 ember points on sine paths ----
+const FIREFLIES=(()=>{
+  const N=60, base=[], phase=[], pos=new Float32Array(N*3);
+  for(let i=0;i<N;i++){
+    const x=rr(-62,62), z=rr(-58,48);
+    base.push(x, terrainH(x,z)+rr(.5,2.0), z);
+    phase.push(rr(0,TAU),rr(0,TAU),rr(0,TAU));
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const pts=new THREE.Points(g,new THREE.PointsMaterial({color:EMBER2,size:.14,
+    transparent:true,opacity:.95,blending:THREE.AdditiveBlending,depthWrite:false}));
+  pts.frustumCulled=false;
+  scene.add(pts);
+  return {pts,base,phase,N};
+})();
+
+// ---- drifting ground fog: layered translucent planes ----
+const FOGPLANES=[];
+{
+  const fogTex=canvasTex(256,256,(x)=>{
+    const g=x.createRadialGradient(128,128,20,128,128,126);
+    g.addColorStop(0,'rgba(255,255,255,.75)'); g.addColorStop(.6,'rgba(255,255,255,.3)');
+    g.addColorStop(1,'rgba(255,255,255,0)');
+    x.fillStyle=g; x.fillRect(0,0,256,256);
+    x.globalCompositeOperation='destination-out';
+    for(let i=0;i<26;i++){ // eat blobby holes so it looks like vapor, not a disc
+      const h=x.createRadialGradient(rnd()*256,rnd()*256,2,rnd()*256,rnd()*256,rr(20,50));
+      h.addColorStop(0,'rgba(0,0,0,.5)'); h.addColorStop(1,'rgba(0,0,0,0)');
+      x.fillStyle=h; x.fillRect(0,0,256,256);
+    }
+  });
+  const spots=[[0,42,55,.16],[0,12,60,.13],[-38,-4,70,.17],[38,-14,70,.15],
+               [-44,-50,80,.19],[52,-40,50,.15],[0,-48,60,.16],[0,-18,75,.10]];
+  for(const [x,z,size,op] of spots){
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(size,size),
+      new THREE.MeshBasicMaterial({map:fogTex,transparent:true,opacity:op,color:0x8698bd,
+        depthWrite:false,side:THREE.DoubleSide}));
+    m.rotation.x=-Math.PI/2; m.rotation.z=rr(0,TAU);
+    m.position.set(x,terrainH(x,z)+rr(.45,.9),z);
+    m.renderOrder=2;
+    scene.add(m);
+    FOGPLANES.push({m,x0:x,z0:z,sp:rr(.008,.02)*(rnd()<.5?1:-1),ph:rr(0,TAU)});
+    if(size>65){ // second, higher layer where fog is thickest
+      const m2=m.clone(); m2.material=m.material.clone(); m2.material.opacity=op*.5;
+      m2.position.y+=.9; m2.rotation.z=rr(0,TAU);
+      scene.add(m2);
+      FOGPLANES.push({m:m2,x0:x,z0:z,sp:rr(.008,.02),ph:rr(0,TAU)});
+    }
+  }
+}
+
+// ---- cheap volumetric-feel moon shafts ----
+{
+  const shaftTex=canvasTex(64,256,(x)=>{
+    const g=x.createLinearGradient(0,0,64,0);
+    g.addColorStop(0,'rgba(160,185,240,0)'); g.addColorStop(.5,'rgba(160,185,240,.45)');
+    g.addColorStop(1,'rgba(160,185,240,0)');
+    x.fillStyle=g; x.fillRect(0,0,64,256);
+    const v=x.createLinearGradient(0,0,0,256);
+    v.addColorStop(0,'rgba(0,0,0,.1)'); v.addColorStop(.55,'rgba(0,0,0,.4)'); v.addColorStop(1,'rgba(0,0,0,.95)');
+    x.globalCompositeOperation='destination-out';
+    x.fillStyle=v; x.fillRect(0,0,64,256);
+  });
+  const spots=[[-30,-2,6],[-40,10,8],[-22,14,5],[-8,28,7]];
+  for(const [x,z,w] of spots){
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,22),
+      new THREE.MeshBasicMaterial({map:shaftTex,transparent:true,opacity:.05,
+        blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+    m.position.set(x,terrainH(x,z)+9,z);
+    m.rotation.z=.28;            // leaning with the moonlight
+    m.rotation.y=rr(-.5,.5);
+    m.renderOrder=3;
+    scene.add(m);
+  }
+}
+
+/* ================================================================
+   12. CROWS (perched; flap away within 4m)
+   ================================================================ */
+const CROWS=[];
+{
+  const black=new THREE.MeshLambertMaterial({color:0x0a0c12});
+  function makeCrow(){
+    const g=new THREE.Group();
+    const body=new THREE.Mesh(new THREE.SphereGeometry(.11,7,6),black);
+    body.scale.set(1,.9,1.5); g.add(body);
+    const head=new THREE.Mesh(new THREE.SphereGeometry(.062,6,5),black);
+    head.position.set(0,.1,.13); g.add(head);
+    const beak=new THREE.Mesh(new THREE.ConeGeometry(.02,.07,5),black);
+    beak.position.set(0,.09,.2); beak.rotation.x=Math.PI/2; g.add(beak);
+    const tail=new THREE.Mesh(new THREE.BoxGeometry(.07,.02,.16),black);
+    tail.position.set(0,.02,-.19); tail.rotation.x=.35; g.add(tail);
+    const wings=[];
+    for(const s of [-1,1]){
+      const w=new THREE.Mesh(new THREE.PlaneGeometry(.26,.13),
+        new THREE.MeshLambertMaterial({color:0x0a0c12,side:THREE.DoubleSide}));
+      w.geometry.translate(.13,0,0);
+      w.position.set(s*.08,.05,0); w.rotation.z=s>0?0:Math.PI;
+      w.rotation.x=-Math.PI/2+.3;
+      g.add(w); wings.push(w);
+    }
+    return {g,wings};
+  }
+  // perch spots: on named stones + the obelisk tip
+  const perches=[[24,-13,1.95],[56,-13,2.1],[-44,2,1.6],[-44,-50,4.6]];
+  for(const [x,z,dy] of perches){
+    const {g,wings}=makeCrow();
+    const y=terrainH(x,z)+dy;
+    g.position.set(x,y,z);
+    g.rotation.y=rr(0,TAU);
+    scene.add(g);
+    CROWS.push({g,wings,home:new THREE.Vector3(x,y,z),state:'perched',t:0,dir:new THREE.Vector3()});
+  }
+}
+
+/* ================================================================
+   13. AUDIO — all synthesized, starts after first click
+   ================================================================ */
+let AC=null, sendDelay=null;
+function initAudio(){
+  if(AC) return;
+  try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return; }
+  const master=AC.createGain(); master.gain.value=.9; master.connect(AC.destination);
+  AC._master=master;
+  // distant echo bus (bell + crows)
+  sendDelay=AC.createDelay(1.2); sendDelay.delayTime.value=.43;
+  const fb=AC.createGain(); fb.gain.value=.34;
+  const fbLp=AC.createBiquadFilter(); fbLp.type='lowpass'; fbLp.frequency.value=900;
+  sendDelay.connect(fbLp).connect(fb).connect(sendDelay);
+  const echoOut=AC.createGain(); echoOut.gain.value=.4;
+  sendDelay.connect(echoOut).connect(master);
+
+  // ---- wind: looped brownish noise through a slowly-breathing lowpass ----
+  const len=4*AC.sampleRate, buf=AC.createBuffer(1,len,AC.sampleRate), d=buf.getChannelData(0);
+  let last=0;
+  for(let i=0;i<len;i++){ const w=Math.random()*2-1; last=(last+.025*w)/1.025; d[i]=last*3.2; }
+  const src=AC.createBufferSource(); src.buffer=buf; src.loop=true;
+  const lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=340; lp.Q.value=.7;
+  const wg=AC.createGain(); wg.gain.value=.055;
+  src.connect(lp); lp.connect(wg); wg.connect(master); src.start();
+  const lfo=AC.createOscillator(); lfo.frequency.value=.045;
+  const lfoG=AC.createGain(); lfoG.gain.value=.03;
+  lfo.connect(lfoG); lfoG.connect(wg.gain); lfo.start();
+  const lfo2=AC.createOscillator(); lfo2.frequency.value=.037;
+  const lfo2G=AC.createGain(); lfo2G.gain.value=150;
+  lfo2.connect(lfo2G); lfo2G.connect(lp.frequency); lfo2.start();
+  // faint high whistle
+  const bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=880; bp.Q.value=6;
+  const bg=AC.createGain(); bg.gain.value=.006;
+  src.connect(bp); bp.connect(bg); bg.connect(master);
+
+  // ---- one low drone ----
+  for(const [f,g0] of [[55,.016],[55.6,.011],[110.2,.005]]){
+    const o=AC.createOscillator(); o.type='triangle'; o.frequency.value=f;
+    const og=AC.createGain(); og.gain.value=g0;
+    const olp=AC.createBiquadFilter(); olp.type='lowpass'; olp.frequency.value=190;
+    o.connect(olp); olp.connect(og); og.connect(master); o.start();
+  }
+}
+function bell(){
+  if(!AC) return;
+  const t0=AC.currentTime+.05, base=116;
+  const toll=(t)=>{
+    for(const [r,a] of [[.5,.5],[1,1],[1.19,.34],[1.56,.22],[2,.18],[2.66,.1],[3.01,.05],[4.1,.03]]){
+      const o=AC.createOscillator(); o.frequency.value=base*r*(1+(Math.random()-.5)*.003);
+      const g=AC.createGain();
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(a*.055,t+.012);
+      g.gain.exponentialRampToValueAtTime(.00012,t+rr(5,8));
+      const lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=1400;
+      o.connect(g); g.connect(lp); lp.connect(AC._master); lp.connect(sendDelay);
+      o.start(t); o.stop(t+9);
+    }
+  };
+  toll(t0);
+  if(Math.random()<.6) toll(t0+3.6);
+}
+function caw(){
+  if(!AC) return;
+  const t0=AC.currentTime+.02, n=2+Math.floor(Math.random()*3);
+  const pan=AC.createStereoPanner?AC.createStereoPanner():null;
+  if(pan) pan.pan.value=(Math.random()*2-1)*.7;
+  for(let i=0;i<n;i++){
+    const t=t0+i*rr(.22,.3);
+    const o=AC.createOscillator(); o.type='sawtooth';
+    o.frequency.setValueAtTime(rr(580,680),t);
+    o.frequency.exponentialRampToValueAtTime(rr(330,410),t+.16);
+    const bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1150; bp.Q.value=5;
+    const g=AC.createGain();
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.028,t+.02);
+    g.gain.exponentialRampToValueAtTime(.0002,t+.17);
+    o.connect(bp); bp.connect(g);
+    if(pan){ g.connect(pan); } 
+    const dest=pan||g;
+    dest.connect(AC._master); dest.connect(sendDelay);
+    o.start(t); o.stop(t+.3);
+  }
+}
+let nextBell=16, nextCaw=11;
+
+/* ================================================================
+   14. CONTROLS / MOVEMENT / INFO CARDS
+   ================================================================ */
+const controls=new PointerLockControls(camera,document.body);
+const keys={};
+addEventListener('keydown',e=>{keys[e.code]=true;});
+addEventListener('keyup',e=>{keys[e.code]=false;});
+
+const el=id=>document.getElementById(id);
+const cardEl=el('card'), hintEl=el('hint'), promptEl=el('clickPrompt'), titleEl=el('title');
+
+let introActive=false, introT=0, started=false;
+const INTRO_LEN=8;
+const introPath=new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-12,36,-38),
+  new THREE.Vector3( 15,22,  2),
+  new THREE.Vector3( 16, 9, 52),
+  new THREE.Vector3(  3, 4, 72),
+  new THREE.Vector3(  0, 2.5,61),
+  new THREE.Vector3(  0, 1.9,50),
+]);
+const introLook=new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-70,15,-150),
+  new THREE.Vector3(-10, 2,  8),
+  new THREE.Vector3(  0, 2.5,54),
+  new THREE.Vector3(  0, 2.4,38),
+  new THREE.Vector3( -2, 2.2,  0),
+  new THREE.Vector3( -4, 2.2,-60),
+]);
+function easeInOut(t){ return t<.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2; }
+
+function startExperience(){
+  if(started) return;
+  started=true;
+  initAudio();
+  if(AC&&AC.state==='suspended')AC.resume();
+  titleEl.classList.add('hide');
+  introActive=true; introT=0;
+}
+titleEl.addEventListener('click',startExperience);
+
+function finishIntro(){
+  introActive=false;
+  camera.position.set(0,terrainH(0,50)+1.7,50);
+  camera.lookAt(-4,camera.position.y+.02,-60);
+  try{ controls.lock(); }catch(e){}
+  hintEl.style.opacity=1;
+  setTimeout(()=>{hintEl.style.opacity=0;},5200);
+  setTimeout(()=>{ if(!controls.isLocked) promptEl.classList.add('show'); },600);
+}
+document.addEventListener('pointerlockerror',()=>{ if(started&&!introActive) promptEl.classList.add('show'); });
+controls.addEventListener('lock',()=>{ promptEl.classList.remove('show'); });
+controls.addEventListener('unlock',()=>{ if(started&&!introActive) promptEl.classList.add('show'); });
+document.addEventListener('click',()=>{
+  if(!started||SHOT) return;
+  if(introActive){ introT=INTRO_LEN; return; } // click again skips the intro
+  if(!controls.isLocked){ try{ controls.lock(); }catch(e){} }
+});
+
+// ---- info card state ----
+let shownCard=null;
+function updateCards(){
+  const px=camera.position.x, pz=camera.position.z;
+  let best=null, bestD=1e9;
+  for(const c of CARDS){
+    const d=Math.hypot(c.x-px,c.z-pz);
+    if(d<c.r && d<bestD){ best=c; bestD=d; }
+  }
+  if(best!==shownCard){
+    if(shownCard) for(const m of shownCard.mats) if(m.emissive) m.emissive.setHex(0);
+    shownCard=best;
+    if(best){
+      el('cardName').textContent=best.name;
+      const set=(id,v)=>{const n=el(id); n.textContent=v; n.classList.toggle('cardHidden',!v);};
+      set('cardYears',best.years);
+      set('cardLine',best.line);
+      set('cardEpitaph',best.epitaph?'“'+best.epitaph+'”':'');
+      set('cardStatus',best.status?'status: '+best.status:'');
+      cardEl.classList.add('show');
+      for(const m of best.mats) if(m.emissive) m.emissive.setHex(0x190b03); // ember rim, subtle
+    }else{
+      cardEl.classList.remove('show');
+    }
+  }
+}
+
+/* ================================================================
+   15. DEBUG SHOTS (headless verification) + MAIN LOOP
+   ================================================================ */
+if(SHOT){
+  titleEl.style.display='none';
+  started=true;
+  const shots={
+    1:[[0,1.8,59],[-6,1.6,-40]],     // entrance: arch, path, moon
+    2:[[-16,1.8,14],[-38,1.2,-8]],   // chain cemetery hill
+    3:[[38,1.7,1.5],[38,1.0,-6]],    // ftx double plot
+    4:[[-28,2.0,-36],[-44,.8,-50]],  // memecoin field
+    5:[[52,1.7,-31],[52,.9,-42]],    // narrative plot
+    6:[[2,1.8,-46],[-1,.6,-55]],     // the reserved grave
+    7:[[0,1.9,63],[0,2.6,56]],       // gate close-up: plaque + arch
+    8:[[-30,1.9,7],[-36,1.0,2]],     // chain cemetery front row close
+    9:[[-36,1.7,4.6],[-36,.9,2]],    // CARDANO stone, reading distance
+    10:[[2.2,1.7,28.8],[2.6,1.9,24.5]], // signpost dead-on
+    11:[[-52,1.8,29],[-56,.7,32]],       // the landfill
+    12:[[-28.5,1.75,10],[-32.5,.8,5.2]],  // polygon zkEVM fresh grave
+    13:[[7,1.8,26.5],[12,.5,23]],        // TVL fountain
+    14:[[-6.3,1.7,46.8],[-8.7,.7,44]],   // two pizzas
+    15:[[37.5,1.7,-28.4],[35.3,.3,-31]], // the rug, beside BALD
+    16:[[43,1.7,-29.3],[45.2,1,-31.8]],  // the rock
+    17:[[60,1.7,9.2],[62.7,.6,5.8]],     // ethereum mining
+    18:[[15.2,1.8,-43.4],[18,1.2,-46]],  // the exit door
+    19:[[2.9,1.7,59.3],[4.5,.4,56.5]],   // the cornerstone
+  };
+  if(SHOT>=20){ // 20..29: sample the intro flight at t = (SHOT-20)/9
+    const t=easeInOut((SHOT-20)/9);
+    camera.position.copy(introPath.getPoint(t));
+    camera.lookAt(introLook.getPoint(t));
+  }else{
+    const s=shots[SHOT]||shots[1];
+    const ey=terrainH(s[0][0],s[0][2])+s[0][1];    // heights are relative to the terrain
+    camera.position.set(s[0][0],ey,s[0][2]);
+    camera.lookAt(s[1][0],terrainH(s[1][0],s[1][2])+s[1][1],s[1][2]);
+  }
+}
+
+const clock=new THREE.Clock();
+let bobT=0, elapsed=0;
+
+function animate(){
+  const dt=Math.min(clock.getDelta(),.05);
+  elapsed+=dt;
+
+  if(introActive){
+    introT+=dt;
+    const t=easeInOut(Math.min(introT/INTRO_LEN,1));
+    camera.position.copy(introPath.getPoint(t));
+    const lk=introLook.getPoint(t);
+    camera.lookAt(lk);
+    if(introT>=INTRO_LEN) finishIntro();
+  }else if(started&&!SHOT){
+    // ---- walking ----
+    const fwd=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
+    const strafe=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+    const sprint=keys.ShiftLeft||keys.ShiftRight;
+    const moving=fwd||strafe;
+    if(moving){
+      const sp=(sprint?8.4:4.3)*dt, n=Math.hypot(fwd,strafe);
+      controls.moveForward(fwd/n*sp);
+      controls.moveRight(strafe/n*sp);
+      bobT+=dt*(sprint?13:9);
+    }
+    // soft-collide with stones and props
+    const p=camera.position;
+    for(const o of OBSTACLES){
+      const dx=p.x-o.x, dz=p.z-o.z, d2=dx*dx+dz*dz, r=o.r+.35;
+      if(d2<r*r&&d2>1e-6){ const d=Math.sqrt(d2); p.x=o.x+dx/d*r; p.z=o.z+dz/d*r; }
+    }
+    p.x=Math.max(-66,Math.min(66,p.x));
+    p.z=Math.max(-59.5,Math.min(54,p.z));
+    const bob=moving?Math.sin(bobT)*.045:0;
+    p.y=terrainH(p.x,p.z)+1.7+bob;
+    // slight fov push while sprinting
+    const targetFov=sprint&&moving?75.5:72;
+    if(Math.abs(camera.fov-targetFov)>.05){ camera.fov+=(targetFov-camera.fov)*dt*5; camera.updateProjectionMatrix(); }
+    updateCards();
+  }else if(SHOT){
+    updateCards();
+  }
+
+  // ---- flames flicker ----
+  for(const f of flames){
+    const s=f.base*(0.82+0.18*Math.sin(elapsed*f.speed+f.phase)+0.09*Math.sin(elapsed*f.speed*2.7));
+    f.spr.scale.set(s,s*rr(0.98,1.02),s);
+  }
+  for(const l of lampLights){
+    l.light.intensity=l.base*(0.78+0.16*Math.sin(elapsed*11+l.seed)+0.1*Math.sin(elapsed*29+l.seed*2));
+  }
+
+  // ---- fireflies drift ----
+  {
+    const a=FIREFLIES.pts.geometry.attributes.position.array;
+    for(let i=0;i<FIREFLIES.N;i++){
+      const b=i*3;
+      a[b]  =FIREFLIES.base[b]  +Math.sin(elapsed*.45+FIREFLIES.phase[b])*2.2;
+      a[b+1]=FIREFLIES.base[b+1]+Math.sin(elapsed*.8 +FIREFLIES.phase[b+1])*.5;
+      a[b+2]=FIREFLIES.base[b+2]+Math.cos(elapsed*.37+FIREFLIES.phase[b+2])*2.2;
+    }
+    FIREFLIES.pts.geometry.attributes.position.needsUpdate=true;
+  }
+
+  // ---- ground fog drifts ----
+  for(const f of FOGPLANES){
+    f.m.rotation.z+=f.sp*dt*8;
+    f.m.position.x=f.x0+Math.sin(elapsed*.05+f.ph)*3;
+    f.m.position.z=f.z0+Math.cos(elapsed*.04+f.ph)*2.4;
+  }
+
+  // ---- crows ----
+  for(const c of CROWS){
+    if(c.state==='perched'){
+      c.g.rotation.y+=Math.sin(elapsed*.5+c.home.x)*.0012; // idle head-sway
+      if(started&&!introActive){
+        const d=Math.hypot(camera.position.x-c.home.x,camera.position.z-c.home.z);
+        if(d<4){
+          c.state='fly'; c.t=0;
+          c.dir.set(c.home.x-camera.position.x,0,c.home.z-camera.position.z).normalize();
+          c.dir.y=.75;
+          c.g.rotation.y=Math.atan2(c.dir.x,c.dir.z);
+          caw();
+        }
+      }
+    }else if(c.state==='fly'){
+      c.t+=dt;
+      c.g.position.addScaledVector(c.dir,dt*(4+c.t*3));
+      c.g.position.y+=Math.sin(c.t*9)*.03;
+      const flap=Math.sin(c.t*16)*.9;
+      c.wings[0].rotation.x=-Math.PI/2+.3+flap;
+      c.wings[1].rotation.x=-Math.PI/2+.3+flap;
+      if(c.t>7){ c.state='gone'; c.g.visible=false; }
+    }
+  }
+
+  // ---- ambient audio schedule ----
+  if(AC&&started){
+    if(elapsed>nextBell){ bell(); nextBell=elapsed+45+(Math.random()-.5)*16; }
+    if(elapsed>nextCaw){ caw(); nextCaw=elapsed+26+Math.random()*24; }
+  }
+
+  renderer.render(scene,camera);
+}
+renderer.setAnimationLoop(animate);
+</script>
+</body>
+</html>
