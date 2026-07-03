@@ -11,9 +11,9 @@
 
   /* ---- vignette + grade ---- */
   #vignette{position:fixed;inset:0;pointer-events:none;z-index:5;
-    background:radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 42%, rgba(3,5,11,.38) 78%, rgba(2,4,9,.72) 100%);}
+    background:radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 46%, rgba(3,5,11,.26) 80%, rgba(2,4,9,.52) 100%);}
   #grade{position:fixed;inset:0;pointer-events:none;z-index:4;mix-blend-mode:multiply;
-    background:linear-gradient(180deg, rgba(122,146,205,.10) 0%, rgba(20,28,52,.05) 45%, rgba(6,10,22,.16) 100%);}
+    background:linear-gradient(180deg, rgba(122,146,205,.08) 0%, rgba(20,28,52,.04) 45%, rgba(6,10,22,.10) 100%);}
 
   /* ---- title card ---- */
   #title{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 50% 38%, #0c1120 0%, #070a13 55%, #04060c 100%);
@@ -223,13 +223,13 @@ const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.32;
+renderer.toneMappingExposure = 1.45;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x18233a, 0.016);
+scene.fog = new THREE.FogExp2(0x1f2b47, 0.0145);
 
 const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, 0.1, 600);
 camera.position.set(0, 2, 60);
@@ -245,8 +245,8 @@ addEventListener('resize', ()=>{
   const c=document.createElement('canvas'); c.width=4; c.height=256;
   const x=c.getContext('2d');
   const g=x.createLinearGradient(0,0,0,256);
-  g.addColorStop(0.00,'#05070f'); g.addColorStop(0.42,'#0a0e1a');
-  g.addColorStop(0.72,'#101830'); g.addColorStop(1.00,'#1a2440');
+  g.addColorStop(0.00,'#0a1020'); g.addColorStop(0.42,'#101731');
+  g.addColorStop(0.72,'#1a2544'); g.addColorStop(1.00,'#28365c');
   x.fillStyle=g; x.fillRect(0,0,4,256);
   const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
   const sky=new THREE.Mesh(new THREE.SphereGeometry(560,24,14),
@@ -256,14 +256,14 @@ addEventListener('resize', ()=>{
 
 // ---- stars ----
 {
-  const N=340, pos=new Float32Array(N*3);
+  const N=430, pos=new Float32Array(N*3);
   for(let i=0;i<N;i++){
     const az=rr(0,TAU), el=rr(0.06,1.35), r=520;
     pos[i*3]=Math.cos(az)*Math.cos(el)*r; pos[i*3+1]=Math.sin(el)*r; pos[i*3+2]=Math.sin(az)*Math.cos(el)*r;
   }
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3));
   scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xaebadd,size:1.5,sizeAttenuation:false,
-    transparent:true,opacity:.5,fog:false,depthWrite:false})));
+    transparent:true,opacity:.65,fog:false,depthWrite:false})));
 }
 
 // ---- the moon: big, low, behind the chain-cemetery hill ----
@@ -286,8 +286,8 @@ const MOONPOS = new THREE.Vector3(-92, 26, -215);
 }
 
 // ---- lights: cold moonlight, near-black ambient, ember accents come later ----
-scene.add(new THREE.HemisphereLight(0x36497a, 0x232d24, 1.5));
-const moonLight = new THREE.DirectionalLight(0xafc0ec, 2.0);
+scene.add(new THREE.HemisphereLight(0x41548c, 0x28311f, 1.85));
+const moonLight = new THREE.DirectionalLight(0xb9c9f2, 2.6);
 moonLight.position.set(-68, 78, -42);
 moonLight.target.position.set(0,0,0);
 moonLight.castShadow = true;
@@ -297,7 +297,7 @@ moonLight.shadow.camera.top=80;  moonLight.shadow.camera.bottom=-80;
 moonLight.shadow.camera.near=10; moonLight.shadow.camera.far=280;
 moonLight.shadow.bias=-0.0006; moonLight.shadow.normalBias=0.6;
 scene.add(moonLight, moonLight.target);
-const fill = new THREE.DirectionalLight(0x44557d, 1.7);
+const fill = new THREE.DirectionalLight(0x4a5d8a, 2.0);
 fill.position.set(20, 85, 95);
 scene.add(fill);
 
@@ -312,10 +312,10 @@ const groundCanvas=document.createElement('canvas');
 groundCanvas.width=groundCanvas.height=GRES;
 {
   const x=groundCanvas.getContext('2d');
-  x.fillStyle='#2c3830'; x.fillRect(0,0,GRES,GRES);
+  x.fillStyle='#38473c'; x.fillRect(0,0,GRES,GRES);
   // mottle
   for(let i=0;i<9000;i++){
-    x.fillStyle=pick(['rgba(22,30,22,.35)','rgba(40,52,41,.3)','rgba(32,38,46,.25)','rgba(26,36,28,.3)','rgba(48,58,48,.18)']);
+    x.fillStyle=pick(['rgba(34,44,34,.35)','rgba(56,70,56,.3)','rgba(46,54,64,.25)','rgba(40,52,42,.3)','rgba(66,78,66,.18)']);
     const r=rr(2,14); x.beginPath(); x.arc(rnd()*GRES,rnd()*GRES,r,0,TAU); x.fill();
   }
   // dark edge falloff
@@ -325,7 +325,7 @@ groundCanvas.width=groundCanvas.height=GRES;
 
   // cobblestone paths: dark bed, then stones
   for(const p of PATHS){
-    x.strokeStyle='#2b3038'; x.lineCap='round'; x.lineJoin='round';
+    x.strokeStyle='#343a44'; x.lineCap='round'; x.lineJoin='round';
     x.lineWidth=(p.w+0.7)*PXM;
     x.beginPath(); x.moveTo(w2cx(p.pts[0][0]),w2cy(p.pts[0][1]));
     for(let i=1;i<p.pts.length;i++) x.lineTo(w2cx(p.pts[i][0]),w2cy(p.pts[i][1]));
@@ -342,7 +342,7 @@ groundCanvas.width=groundCanvas.height=GRES;
         for(let k=0;k<cols;k++){
           const off=(k/(cols-1)-0.5)*(p.w-0.55)+rr(-.09,.09);
           const sx=cx+nx*off, sz=cz+nz*off;
-          x.fillStyle=pick(['#4d5560','#454c56','#575f6b','#3f454e','#525a66']);
+          x.fillStyle=pick(['#5b6470','#535b66','#67707d','#4c535d','#616a77']);
           x.save();
           x.translate(w2cx(sx),w2cy(sz)); x.rotate(rr(0,TAU));
           x.beginPath(); x.ellipse(0,0,rr(.15,.21)*PXM,rr(.11,.16)*PXM,0,0,TAU); x.fill();
@@ -594,6 +594,12 @@ const flameTex=canvasTex(64,64,(x)=>{
   g.addColorStop(.6,'rgba(255,100,20,.28)'); g.addColorStop(1,'rgba(255,90,10,0)');
   x.fillStyle=g; x.fillRect(0,0,64,64);
 });
+const haloTex=canvasTex(128,128,(x)=>{
+  const g=x.createRadialGradient(64,64,4,64,64,62);
+  g.addColorStop(0,'rgba(255,150,60,.55)'); g.addColorStop(.45,'rgba(255,110,30,.16)');
+  g.addColorStop(1,'rgba(255,100,20,0)');
+  x.fillStyle=g; x.fillRect(0,0,128,128);
+});
 const flames=[]; // {spr, base, speed, phase}
 const lampLights=[]; // {light, seed, base}
 const candleMat=new THREE.MeshLambertMaterial({color:0xb9b0a0});
@@ -603,12 +609,18 @@ function addCandle(x,ty,z){
   c.position.set(x,ty+.08,z); scene.add(c);
   addFlame(x,ty+.22,z,.3);
 }
-function addFlame(x,y,z,s){
+function addFlame(x,y,z,s,halo){
   const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:flameTex,blending:THREE.AdditiveBlending,
     transparent:true,depthWrite:false}));
   spr.position.set(x,y,z); spr.scale.setScalar(s);
   scene.add(spr);
   flames.push({spr,base:s,speed:rr(9,14),phase:rr(0,TAU)});
+  if(halo){
+    const h=new THREE.Sprite(new THREE.SpriteMaterial({map:haloTex,blending:THREE.AdditiveBlending,
+      transparent:true,depthWrite:false,opacity:.55}));
+    h.position.set(x,y+.05,z); h.scale.setScalar(s*3.4);
+    scene.add(h);
+  }
   return spr;
 }
 
@@ -748,7 +760,7 @@ for(const e of CONTAGION) buildGrave(e,{tint:'#6a707c',h:1.15,cardR:2.6});
     dummy.scale.setScalar(rr(.8,1.15));
     dummy.updateMatrix();
     field.setMatrixAt(i,dummy.matrix);
-    field.setColorAt(i,col.setHSL(.6,rr(.02,.06),rr(.32,.45)));
+    field.setColorAt(i,col.setHSL(.6,rr(.02,.06),rr(.42,.56)));
   });
   field.instanceColor.needsUpdate=true;
   field.frustumCulled=false;
@@ -936,7 +948,7 @@ function treeGeo(){
     const ball=new THREE.Mesh(new THREE.SphereGeometry(.3,8,6),stoneMat);
     ball.position.set(sx,terrainH(sx,56)+3.85,56);
     [p,cap,ball].forEach(m=>{m.castShadow=true; scene.add(m);});
-    addFlame(sx,terrainH(sx,56)+4.32,56,.68);
+    addFlame(sx,terrainH(sx,56)+4.32,56,.8,true);
     const tl=new THREE.PointLight(EMBER,10,14,2);
     tl.position.set(sx,terrainH(sx,56)+3.7,56.9); scene.add(tl);
     OBSTACLES.push({x:sx,z:56,r:.75});
@@ -1105,22 +1117,27 @@ function treeGeo(){
     const g=new THREE.Group();
     const pole=new THREE.Mesh(new THREE.CylinderGeometry(.05,.08,3.3,7),ironMat);
     pole.position.y=1.65; g.add(pole);
-    const cage=new THREE.Mesh(new THREE.BoxGeometry(.34,.44,.34),
-      new THREE.MeshLambertMaterial({color:0x171a22,transparent:true,opacity:.9}));
-    cage.position.y=3.45; g.add(cage);
-    const glass=new THREE.Mesh(new THREE.BoxGeometry(.26,.32,.26),
-      new THREE.MeshBasicMaterial({color:0xff9a40}));
+    for(const [cx,cz] of [[-.16,-.16],[.16,-.16],[.16,.16],[-.16,.16]]){
+      const bar=new THREE.Mesh(new THREE.BoxGeometry(.035,.44,.035),ironMat);
+      bar.position.set(cx,3.45,cz); g.add(bar);
+    }
+    for(const fy of [3.25,3.66]){
+      const ring=new THREE.Mesh(new THREE.BoxGeometry(.37,.035,.37),ironMat);
+      ring.position.y=fy; g.add(ring);
+    }
+    const glass=new THREE.Mesh(new THREE.BoxGeometry(.24,.3,.24),
+      new THREE.MeshBasicMaterial({color:0xffa851}));
     glass.position.y=3.45; g.add(glass);
     const cap=new THREE.Mesh(new THREE.ConeGeometry(.32,.26,4),ironMat);
     cap.position.y=3.75; cap.rotation.y=Math.PI/4; g.add(cap);
     g.position.set(x,ty,z); g.rotation.z=leanZ; g.rotation.x=rr(-.03,.03);
     g.children.forEach(c=>c.castShadow=true);
     scene.add(g);
-    const light=new THREE.PointLight(EMBER,14,15,2);
+    const light=new THREE.PointLight(EMBER,22,18,2);
     light.position.set(x-leanZ*3.4,ty+3.45,z);
     scene.add(light);
-    addFlame(x-leanZ*3.4,ty+3.47,z,.6);
-    lampLights.push({light,seed:rr(0,100),base:14});
+    addFlame(x-leanZ*3.4,ty+3.47,z,.8,true);
+    lampLights.push({light,seed:rr(0,100),base:22});
     OBSTACLES.push({x,z,r:.3});
   }
 }
@@ -1400,7 +1417,7 @@ function treeGeo(){
   g.position.set(x,ty,z); g.rotation.y=2.3; // sign faces the grounds
   // a lantern left burning on the sign post — someone is still looking
   const lx=x+Math.sin(2.3)*2.42-Math.cos(2.3)*.82, lz=z+Math.cos(2.3)*2.42+Math.sin(2.3)*.82;
-  addFlame(lx,ty+1.78,lz,.4);
+  addFlame(lx,ty+1.78,lz,.5,true);
   const ll=new THREE.PointLight(EMBER,4,10,2);
   ll.position.set(lx,ty+1.7,lz); scene.add(ll);
   lampLights.push({light:ll,seed:rr(0,100),base:4});
@@ -1440,7 +1457,7 @@ function treeGeo(){
     dummy.scale.set(rr(.7,1.5),rr(.6,1.6),rr(.7,1.5));
     dummy.updateMatrix();
     m.setMatrixAt(placed,dummy.matrix);
-    m.setColorAt(placed,col.setHSL(.3,rr(.1,.25),rr(.28,.5)));
+    m.setColorAt(placed,col.setHSL(.3,rr(.12,.28),rr(.38,.6)));
     placed++;
   }
   m.instanceColor.needsUpdate=true;
@@ -1484,7 +1501,7 @@ const FOGPLANES=[];
                [-44,-50,80,.19],[52,-40,50,.15],[0,-48,60,.16],[0,-18,75,.10]];
   for(const [x,z,size,op] of spots){
     const m=new THREE.Mesh(new THREE.PlaneGeometry(size,size),
-      new THREE.MeshBasicMaterial({map:fogTex,transparent:true,opacity:op,color:0x8698bd,
+      new THREE.MeshBasicMaterial({map:fogTex,transparent:true,opacity:op*1.35,color:0x9cb0d6,
         depthWrite:false,side:THREE.DoubleSide}));
     m.rotation.x=-Math.PI/2; m.rotation.z=rr(0,TAU);
     m.position.set(x,terrainH(x,z)+rr(.45,.9),z);
